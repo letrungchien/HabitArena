@@ -1,0 +1,111 @@
+# HabitArena
+
+**HabitArena** là nền tảng thử thách và xây dựng thói quen, được tổ chức theo kiến trúc **Monorepo** kết hợp **Microservices** và **Database-per-Service**.
+
+> **Trạng thái hiện tại:** Khởi tạo cấu trúc nền tảng (project scaffolding). Chưa triển khai logic nghiệp vụ, API CRUD, xác thực JWT, Kafka consumer/producer, WebSocket handler hay Spring AI.
+
+---
+
+## 1. Công nghệ sử dụng
+
+- **Frontend:** Next.js, React, TypeScript, Tailwind CSS, Axios, WebSocket Client (`@stomp/stompjs`)
+- **Backend:** Java 21, Spring Boot 3, Spring Cloud Gateway, Spring Security 6, Spring Data JPA / Hibernate, JWT + BCrypt, Maven
+- **Infrastructure:** MySQL 8, Redis 7, Apache Kafka (KRaft), Spring WebSocket (STOMP), Spring AI, Docker / Docker Compose, GitHub Actions
+
+---
+
+## 2. Cấu trúc dự án
+
+```text
+HabitArena/
+├── frontend/                     # Ứng dụng web Next.js + TypeScript + Tailwind CSS
+├── backend/
+│   ├── api-gateway/              # Spring Cloud Gateway (port 8080, Reactive WebFlux)
+│   ├── auth-service/             # Dịch vụ xác thực & định danh (port 8081, DB: auth_db)
+│   ├── habit-service/            # Dịch vụ quản lý thói quen & AI coaching (port 8082, DB: habit_db)
+│   └── challenge-service/        # Dịch vụ thử thách, realtime STOMP & AI (port 8083, DB: challenge_db)
+├── infrastructure/
+│   ├── docker/                   # Tài liệu & cấu hình bổ trợ Docker
+│   ├── mysql/init/               # Script khởi tạo 3 DB tách biệt & 3 user phân quyền riêng
+│   ├── redis/                    # Cấu hình Redis 7 cơ bản
+│   └── kafka/                    # Ghi chú cấu hình Kafka KRaft
+├── docs/
+│   ├── architecture/             # Sơ đồ và tài liệu kiến trúc
+│   ├── database/                 # Thiết kế lược đồ cơ sở dữ liệu
+│   ├── api/                      # Hợp đồng API (OpenAPI / specs)
+│   └── decisions/                # Architecture Decision Records (ADRs)
+├── scripts/                      # Script tự động hóa cục bộ
+├── .github/workflows/            # GitHub Actions CI pipeline
+├── .gitignore
+├── .env.example
+├── docker-compose.yml
+└── README.md
+```
+
+---
+
+## 3. Vai trò từng thành phần
+
+| Thành phần | Port mặc định | Cơ sở dữ liệu | Trách nhiệm chính |
+| --- | --- | --- | --- |
+| `frontend` | `3000` | Không | Giao diện người dùng Next.js, gọi API qua Gateway bằng Axios và nhận sự kiện realtime qua STOMP WebSocket |
+| `api-gateway` | `8080` | Không | Điểm vào duy nhất (entry point), định tuyến request, rate limiting với Redis, kiểm tra JWT ở biên |
+| `auth-service` | `8081` | `auth_db` | Quản lý tài khoản, đăng ký/đăng nhập, mã hóa BCrypt, cấp/thu hồi JWT, lưu phiên/blacklist trên Redis, phát sự kiện Kafka |
+| `habit-service` | `8082` | `habit_db` | Quản lý thói quen, check-in hằng ngày, streak, tác vụ định kỳ, cache Redis, sự kiện Kafka và nền tảng Spring AI |
+| `challenge-service` | `8083` | `challenge_db` | Quản lý thử thách cộng đồng, bảng xếp hạng (Redis), cập nhật realtime qua Spring WebSocket (STOMP), sự kiện Kafka và nền tảng Spring AI |
+
+---
+
+## 4. Nguyên tắc kiến trúc cốt lõi
+
+1. **Độc lập từng service:** Mỗi thành phần trong `backend/` có `pom.xml`, `application.yml`, `Dockerfile` và package root riêng (`com.habitarena.<service>`), có thể build và chạy độc lập.
+2. **Database-per-Service:** 3 database (`auth_db`, `habit_db`, `challenge_db`) được phân quyền bằng 3 tài khoản MySQL tách biệt (`habitarena_auth`, `habitarena_habit`, `habitarena_challenge`). Không service nào truy cập trực tiếp database của service khác.
+3. **Cấu trúc phân tầng chuẩn:** Các business service sử dụng các package `config`, `controller`, `service`, `repository`, `entity`, `dto`, `mapper`, `exception`, `security`, `event`, `scheduler`.
+
+---
+
+## 5. Cách khởi chạy dự kiến
+
+### Bước 1: Chuẩn bị biến môi trường
+
+```bash
+cp .env.example .env
+```
+
+Cập nhật các giá trị mật khẩu và secret mẫu trong `.env` (không commit `.env` lên Git).
+
+### Bước 2: Khởi chạy hạ tầng cục bộ (MySQL 8, Redis 7, Kafka KRaft)
+
+```bash
+docker compose up -d
+```
+
+### Bước 3: Build và chạy từng Backend service (yêu cầu JDK 21 & Maven 3.9+)
+
+```bash
+cd backend/api-gateway && mvn clean package
+cd backend/auth-service && mvn clean package
+cd backend/habit-service && mvn clean package
+cd backend/challenge-service && mvn clean package
+```
+
+Khởi chạy riêng lẻ trong quá trình phát triển:
+
+```bash
+cd backend/auth-service && mvn spring-boot:run
+```
+
+### Bước 4: Cài đặt và chạy Frontend (yêu cầu Node.js 22+)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+### Chạy toàn bộ hệ thống bằng Docker Compose (khi đã sẵn sàng triển khai)
+
+```bash
+docker compose --profile app up -d --build
+```
+

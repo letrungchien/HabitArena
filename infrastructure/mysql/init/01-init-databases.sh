@@ -1,0 +1,24 @@
+#!/bin/bash
+set -e
+
+# Database-per-Service initialization script for local Docker MySQL 8.
+# Creates 3 isolated schemas and 3 least-privilege users so no service
+# can access another service's database.
+
+mysql -u root -p"${MYSQL_ROOT_PASSWORD}" <<-EOSQL
+    CREATE DATABASE IF NOT EXISTS \`${AUTH_DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    CREATE DATABASE IF NOT EXISTS \`${HABIT_DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    CREATE DATABASE IF NOT EXISTS \`${CHALLENGE_DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+    CREATE USER IF NOT EXISTS '${AUTH_DB_USERNAME}'@'%' IDENTIFIED BY '${AUTH_DB_PASSWORD}';
+    GRANT ALL PRIVILEGES ON \`${AUTH_DB_NAME}\`.* TO '${AUTH_DB_USERNAME}'@'%';
+
+    CREATE USER IF NOT EXISTS '${HABIT_DB_USERNAME}'@'%' IDENTIFIED BY '${HABIT_DB_PASSWORD}';
+    GRANT ALL PRIVILEGES ON \`${HABIT_DB_NAME}\`.* TO '${HABIT_DB_USERNAME}'@'%';
+
+    CREATE USER IF NOT EXISTS '${CHALLENGE_DB_USERNAME}'@'%' IDENTIFIED BY '${CHALLENGE_DB_PASSWORD}';
+    GRANT ALL PRIVILEGES ON \`${CHALLENGE_DB_NAME}\`.* TO '${CHALLENGE_DB_USERNAME}'@'%';
+
+    FLUSH PRIVILEGES;
+EOSQL
+
