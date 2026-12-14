@@ -1,0 +1,290 @@
+// HabitArena – ERD 16 bảng / 3 database (T005)
+// Dán toàn bộ file này vào https://dbdiagram.io để xem và xuất ảnh.
+// Quy ước: Ref có dấu "// logic" là tham chiếu xuyên database, KHÔNG tạo khóa ngoại thật.
+
+Project HabitArena {
+  database_type: 'MySQL'
+  Note: 'MySQL 8.0 InnoDB, utf8mb4_unicode_ci, mọi TIMESTAMP lưu UTC. Database-per-Service: auth_db, habit_db, challenge_db.'
+}
+
+// =====================================================================
+// auth_db – Auth Service
+// =====================================================================
+
+Table auth_db.roles {
+  id bigint [pk, increment]
+  name varchar(50) [not null, unique, note: 'MEMBER | CHALLENGE_HOST | SYSTEM_ADMIN']
+  description varchar(255)
+}
+
+Table auth_db.users {
+  id bigint [pk, increment]
+  role_id bigint [not null, ref: > auth_db.roles.id]
+  email varchar(150) [not null, unique]
+  password_hash varchar(255) [not null, note: 'BCrypt']
+  is_active boolean [not null, default: true]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (role_id, is_active) [name: 'idx_users_role_active']
+  }
+}
+
+Table auth_db.refresh_tokens {
+  id bigint [pk, increment]
+  user_id bigint [not null, ref: > auth_db.users.id]
+  token_hash varchar(255) [not null, unique]
+  expires_at timestamp [not null]
+  revoked boolean [not null, default: false]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (user_id, revoked, expires_at) [name: 'idx_refresh_tokens_user_revoked']
+  }
+}
+
+Table auth_db.user_profiles {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique, ref: - auth_db.users.id]
+  display_name varchar(100) [not null]
+  avatar_url varchar(500)
+  timezone_iana varchar(64) [not null, default: 'Asia/Ho_Chi_Minh']
+  reminder_enabled boolean [not null, default: true]
+  reminder_hour tinyint [not null, default: 21, note: '0..23']
+  privacy_level varchar(20) [not null, default: 'FRIENDS', note: 'PUBLIC | FRIENDS | PRIVATE']
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (reminder_enabled, timezone_iana, reminder_hour) [name: 'idx_user_profiles_reminder']
+  }
+}
+
+// =====================================================================
+// habit_db – Habit Service
+// =====================================================================
+
+Table habit_db.categories {
+  id bigint [pk, increment]
+  name varchar(100) [not null, unique]
+  slug varchar(100) [not null, unique]
+  icon varchar(50)
+  is_active boolean [not null, default: true]
+}
+
+Table habit_db.habits {
+  id bigint [pk, increment]
+  user_id bigint [not null, note: 'logic -> auth_db.users.id']
+  category_id bigint [not null, ref: > habit_db.categories.id]
+  title varchar(150) [not null]
+  unit varchar(30) [not null, note: 'phút, trang, km, ly, lần']
+  target_value int [not null, note: 'CHECK > 0']
+  status varchar(20) [not null, default: 'ACTIVE', note: 'ACTIVE | PAUSED | ARCHIVED']
+  current_streak int [not null, default: 0]
+  best_streak int [not null, default: 0]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (user_id, status) [name: 'idx_habits_user_status']
+    (user_id, status, current_streak) [name: 'idx_habits_user_streak']
+  }
+}
+
+Table habit_db.habit_schedules {
+  id bigint [pk, increment]
+  habit_id bigint [not null, unique, ref: - habit_db.habits.id]
+  frequency_type varchar(20) [not null, default: 'DAILY', note: 'DAILY | WEEKLY | CUSTOM']
+  days_of_week_mask tinyint [not null, default: 127, note: 'Bitmask T2=1, T3=2, T4=4, T5=8, T6=16, T7=32, CN=64']
+  start_date date [not null]
+  end_date date [note: 'NULL = không giới hạn; CHECK end_date >= start_date']
+}
+
+Table habit_db.habit_sessions {
+  id bigint [pk, increment]
+  habit_id bigint [not null, ref: > habit_db.habits.id]
+  user_id bigint [not null, note: 'logic -> auth_db.users.id']
+  status varchar(20) [not null, default: 'RUNNING', note: 'RUNNING | PAUSED | COMPLETED | EXPIRED | CANCELLED']
+  started_at timestamp [not null]
+  last_resumed_at timestamp
+  ended_at timestamp
+  accumulated_sec int [not null, default: 0]
+  expires_at timestamp [not null]
+  active_lock_key bigint [unique, note: 'Cột sinh STORED: habit_id khi RUNNING/PAUSED, NULL khi kết thúc → tối đa 1 phiên mở/habit']
+
+  indexes {
+    (user_id, status) [name: 'idx_habit_sessions_user_status']
+    (status, expires_at) [name: 'idx_habit_sessions_expires']
+  }
+}
+
+Table habit_db.habit_check_ins {
+  id bigint [pk, increment]
+  habit_id bigint [not null, ref: > habit_db.habits.id]
+  user_id bigint [not null, note: 'logic -> auth_db.users.id']
+  session_id bigint [ref: > habit_db.habit_sessions.id, note: 'NULL nếu check-in 1 chạm']
+  local_date date [not null, note: 'Ngày địa phương theo timezone_iana của user']
+  achieved_value int [not null, note: 'CHECK > 0']
+  is_completed boolean [not null, default: true]
+  checked_in_at_utc timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  note varchar(500)
+
+  indexes {
+    (habit_id, local_date) [unique, name: 'uk_habit_checkins_habit_date']
+    (user_id, local_date) [name: 'idx_habit_checkins_user_date']
+  }
+}
+
+Table habit_db.outbox_events {
+  id bigint [pk, increment]
+  event_id varchar(64) [not null, unique, note: 'UUID v4; nhắc chuỗi dùng khóa xác định rem-{userId}-{habitId}-{localDate}']
+  aggregate_type varchar(50) [not null, note: 'HABIT_CHECK_IN | STREAK_REMINDER']
+  aggregate_id bigint [not null]
+  event_type varchar(80) [not null, note: 'CheckInCompleted | StreakAtRiskReminder']
+  payload_version varchar(16) [not null, default: 'v1']
+  payload_json json [not null]
+  status varchar(20) [not null, default: 'NEW', note: 'NEW | PUBLISHED | FAILED']
+  retry_count int [not null, default: 0]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  published_at timestamp
+
+  indexes {
+    (status, created_at) [name: 'idx_outbox_status_created']
+  }
+}
+
+Table habit_db.ai_recommendations {
+  id bigint [pk, increment]
+  user_id bigint [not null, note: 'logic -> auth_db.users.id']
+  habit_id bigint [not null, ref: > habit_db.habits.id]
+  summary_text text [not null]
+  suggested_target int [not null, note: 'CHECK > 0']
+  suggested_days tinyint [not null, note: 'Số ngày/tuần 1..7']
+  rationale varchar(500)
+  status varchar(30) [not null, default: 'PENDING_CONFIRMATION', note: 'PENDING_CONFIRMATION | ACCEPTED | REJECTED']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  confirmed_at timestamp
+
+  indexes {
+    (user_id, status, created_at) [name: 'idx_ai_rec_user_status']
+  }
+}
+
+// =====================================================================
+// challenge_db – Challenge Service
+// =====================================================================
+
+Table challenge_db.challenges {
+  id bigint [pk, increment]
+  host_user_id bigint [not null, note: 'logic -> auth_db.users.id']
+  title varchar(150) [not null]
+  description text
+  invite_code varchar(32) [not null, unique]
+  target_rule varchar(255) [not null, note: 'VD: Check-in tối thiểu 5 ngày/tuần']
+  start_date date [not null]
+  end_date date [not null, note: 'CHECK end_date >= start_date']
+  status varchar(20) [not null, default: 'ACTIVE', note: 'UPCOMING | ACTIVE | COMPLETED | CANCELLED']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (host_user_id, status) [name: 'idx_challenges_host_status']
+    (status, start_date, end_date) [name: 'idx_challenges_status_dates']
+  }
+}
+
+Table challenge_db.challenge_participants {
+  id bigint [pk, increment]
+  challenge_id bigint [not null, ref: > challenge_db.challenges.id]
+  user_id bigint [not null, note: 'logic -> auth_db.users.id']
+  linked_habit_id bigint [note: 'logic -> habit_db.habits.id']
+  role_in_challenge varchar(20) [not null, default: 'MEMBER', note: 'HOST | MEMBER']
+  status varchar(20) [not null, default: 'ACTIVE', note: 'ACTIVE | LEFT']
+  joined_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  left_at timestamp
+
+  indexes {
+    (challenge_id, user_id) [unique, name: 'uk_challenge_participants_pair']
+    (user_id, status) [name: 'idx_participants_user_status']
+    (linked_habit_id, status) [name: 'idx_participants_habit']
+  }
+}
+
+Table challenge_db.xp_ledger {
+  id bigint [pk, increment]
+  event_id varchar(64) [not null, note: 'eventId từ Kafka']
+  user_id bigint [not null, note: 'logic -> auth_db.users.id']
+  challenge_id bigint [not null, ref: > challenge_db.challenges.id]
+  delta_xp int [not null, note: 'CHECK <> 0']
+  reason varchar(100) [not null, note: 'DAILY_CHECK_IN | MANUAL_ADJUSTMENT']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (event_id, challenge_id) [unique, name: 'uk_xp_ledger_event_challenge']
+    (challenge_id, user_id) [name: 'idx_xp_ledger_challenge_user']
+    (user_id, created_at) [name: 'idx_xp_ledger_user_created']
+  }
+}
+
+Table challenge_db.processed_events {
+  event_id varchar(64) [not null]
+  consumer_group varchar(80) [not null]
+  processed_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (event_id, consumer_group) [pk]
+    (processed_at) [name: 'idx_processed_events_time']
+  }
+}
+
+Table challenge_db.notifications {
+  id bigint [pk, increment]
+  user_id bigint [not null, note: 'logic -> auth_db.users.id']
+  ref_id bigint [not null, note: 'habit_id (STREAK_AT_RISK) | check_in_id | challenge_id']
+  local_date date [not null]
+  notif_type varchar(40) [not null, note: 'STREAK_AT_RISK | CHALLENGE_CHECKIN | LEADERBOARD_RANK_UP | SYSTEM']
+  title varchar(150) [not null]
+  message varchar(500) [not null]
+  is_read boolean [not null, default: false]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (user_id, ref_id, local_date, notif_type) [unique, name: 'uk_notifications_dedup']
+    (user_id, is_read, created_at) [name: 'idx_notifications_user_read_created']
+  }
+}
+
+// =====================================================================
+// Tham chiếu logic xuyên database (không có FK thật)
+// =====================================================================
+
+Ref logic_habit_user: habit_db.habits.user_id > auth_db.users.id // logic
+Ref logic_challenge_host: challenge_db.challenges.host_user_id > auth_db.users.id // logic
+Ref logic_participant_user: challenge_db.challenge_participants.user_id > auth_db.users.id // logic
+Ref logic_participant_habit: challenge_db.challenge_participants.linked_habit_id > habit_db.habits.id // logic
+Ref logic_xp_user: challenge_db.xp_ledger.user_id > auth_db.users.id // logic
+Ref logic_notification_user: challenge_db.notifications.user_id > auth_db.users.id // logic
+
+TableGroup auth_db {
+  auth_db.roles
+  auth_db.users
+  auth_db.refresh_tokens
+  auth_db.user_profiles
+}
+
+TableGroup habit_db {
+  habit_db.categories
+  habit_db.habits
+  habit_db.habit_schedules
+  habit_db.habit_sessions
+  habit_db.habit_check_ins
+  habit_db.outbox_events
+  habit_db.ai_recommendations
+}
+
+TableGroup challenge_db {
+  challenge_db.challenges
+  challenge_db.challenge_participants
+  challenge_db.xp_ledger
+  challenge_db.processed_events
+  challenge_db.notifications
+}

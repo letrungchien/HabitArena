@@ -1,0 +1,1899 @@
+openapi: 3.0.3
+info:
+  title: HabitArena API
+  version: 1.0.0
+  description: |
+    API contract của HabitArena (T006). Mọi request đi qua **API Gateway** tại cổng `8080`
+    với tiền tố `/api/v1`; Gateway định tuyến tới auth-service, habit-service hoặc challenge-service
+    theo nhóm đường dẫn (xem `docs/api/README.md`).
+
+    **Quy ước chung**
+    - Xác thực: `Authorization: Bearer <accessToken>` (JWT, hạn 15 phút) cho mọi endpoint trừ
+      `/auth/register`, `/auth/login`, `/auth/refresh`.
+    - Thời gian dạng `date-time` luôn là UTC (ISO-8601, hậu tố `Z`). Ngày địa phương (`localDate`)
+      dạng `YYYY-MM-DD` tính theo múi giờ IANA của người dùng.
+    - Response thành công bọc trong `{ success: true, data, meta }`; lỗi theo `ErrorResponse`.
+    - Gửi `X-Correlation-Id` (UUID) nếu có; Gateway tự sinh nếu thiếu và trả lại trong header.
+    - Danh sách có phân trang dùng `page` (bắt đầu từ 0) và `size` (mặc định 20, tối đa 100).
+
+    Realtime (WebSocket/STOMP) và Kafka event được mô tả trong `docs/api/websocket-and-events.md`.
+  contact:
+    name: Lê Trung Chiến
+servers:
+  - url: http://localhost:8080/api/v1
+    description: API Gateway (local / Docker Compose)
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+    description: Đăng ký, đăng nhập, refresh token, đăng xuất (auth-service)
+  - name: Profile
+    description: Hồ sơ người dùng, múi giờ IANA, cài đặt nhắc (auth-service)
+  - name: Admin - Users
+    description: Quản trị người dùng và vai trò (auth-service, SYSTEM_ADMIN)
+  - name: Categories
+    description: Danh mục thói quen chuẩn (habit-service)
+  - name: Habits
+    description: Quản lý thói quen và lịch lặp (habit-service)
+  - name: Sessions
+    description: Phiên bấm giờ theo state machine (habit-service)
+  - name: Check-ins
+    description: Check-in hằng ngày, streak và tiến độ (habit-service)
+  - name: AI Coach
+    description: Đề xuất mục tiêu 7 ngày từ AI (habit-service)
+  - name: Challenges
+    description: Thử thách cộng đồng, mã mời, thành viên (challenge-service)
+  - name: Leaderboard
+    description: Bảng xếp hạng XP và đối soát (challenge-service)
+  - name: Notifications
+    description: Trung tâm thông báo (challenge-service)
+
+paths:
+  # ===================================================================
+  # AUTH SERVICE
+  # ===================================================================
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Đăng ký tài khoản mới (vai trò mặc định MEMBER)
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Tạo tài khoản thành công, trả luôn cặp token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokensResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập bằng email và mật khẩu
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Đăng nhập thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokensResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Đổi refresh token lấy cặp token mới (rotation)
+      description: Refresh token cũ bị thu hồi ngay sau khi đổi thành công.
+      operationId: refreshToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+      responses:
+        '200':
+          description: Cấp token mới thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokensResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Đăng xuất, thu hồi refresh token
+      operationId: logout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+      responses:
+        '204': { description: Đã thu hồi refresh token }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /profile/me:
+    get:
+      tags: [Profile]
+      summary: Xem hồ sơ của người đang đăng nhập
+      operationId: getMyProfile
+      responses:
+        '200':
+          description: Hồ sơ người dùng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Profile]
+      summary: Cập nhật hồ sơ, múi giờ IANA và cài đặt nhắc
+      description: Ghi đè toàn bộ các trường có thể sửa. Vô hiệu hóa cache Redis `profile:{userId}`.
+      operationId: updateMyProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProfileRequest' }
+      responses:
+        '200':
+          description: Hồ sơ sau khi cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/users:
+    get:
+      tags: [Admin - Users]
+      summary: Danh sách người dùng (SYSTEM_ADMIN)
+      operationId: adminListUsers
+      parameters:
+        - name: email
+          in: query
+          description: Tìm theo một phần email
+          schema: { type: string }
+        - name: role
+          in: query
+          schema: { $ref: '#/components/schemas/RoleName' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Trang danh sách người dùng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserPageResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/users/{userId}/role:
+    patch:
+      tags: [Admin - Users]
+      summary: Đổi vai trò người dùng (SYSTEM_ADMIN)
+      operationId: adminChangeUserRole
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangeRoleRequest' }
+      responses:
+        '200':
+          description: Người dùng sau khi đổi vai trò
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ===================================================================
+  # HABIT SERVICE
+  # ===================================================================
+  /categories:
+    get:
+      tags: [Categories]
+      summary: Danh sách danh mục đang hoạt động (cache Redis)
+      operationId: listCategories
+      responses:
+        '200':
+          description: Danh mục thói quen
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/categories:
+    get:
+      tags: [Categories]
+      summary: Danh sách toàn bộ danh mục, kể cả đã ẩn (SYSTEM_ADMIN)
+      operationId: adminListCategories
+      responses:
+        '200':
+          description: Danh mục thói quen
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Categories]
+      summary: Tạo danh mục (SYSTEM_ADMIN)
+      operationId: adminCreateCategory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryRequest' }
+      responses:
+        '201':
+          description: Danh mục mới
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/categories/{categoryId}:
+    put:
+      tags: [Categories]
+      summary: Sửa hoặc ẩn/hiện danh mục (SYSTEM_ADMIN)
+      operationId: adminUpdateCategory
+      parameters:
+        - $ref: '#/components/parameters/CategoryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryRequest' }
+      responses:
+        '200':
+          description: Danh mục sau khi sửa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /habits:
+    get:
+      tags: [Habits]
+      summary: Danh sách thói quen của tôi
+      description: |
+        Mặc định trả `ACTIVE` và `PAUSED` (ẩn `ARCHIVED`). Với `todayOnly=true` chỉ trả thói quen
+        `ACTIVE` đến lịch hôm nay theo múi giờ của người dùng (dùng cho Dashboard "Hôm nay").
+      operationId: listHabits
+      parameters:
+        - name: status
+          in: query
+          description: Lọc theo trạng thái; có thể lặp lại (`status=ACTIVE&status=PAUSED`)
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/HabitStatus' }
+          style: form
+          explode: true
+        - name: categoryId
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: todayOnly
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Danh sách thói quen
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HabitListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Habits]
+      summary: Tạo thói quen kèm lịch lặp
+      operationId: createHabit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HabitRequest' }
+      responses:
+        '201':
+          description: Thói quen mới (ACTIVE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HabitResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /habits/{habitId}:
+    get:
+      tags: [Habits]
+      summary: Chi tiết thói quen
+      operationId: getHabit
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+      responses:
+        '200':
+          description: Chi tiết thói quen
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HabitResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Habits]
+      summary: Sửa thói quen và lịch lặp
+      operationId: updateHabit
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HabitRequest' }
+      responses:
+        '200':
+          description: Thói quen sau khi sửa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HabitResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /habits/{habitId}/status:
+    patch:
+      tags: [Habits]
+      summary: Tạm dừng / tiếp tục / lưu trữ thói quen
+      description: |
+        Chuyển hợp lệ: `ACTIVE → PAUSED`, `PAUSED → ACTIVE`, `ACTIVE|PAUSED → ARCHIVED`.
+        Khi chuyển sang `PAUSED`/`ARCHIVED`, phiên đang mở của thói quen bị `CANCELLED`.
+      operationId: changeHabitStatus
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangeHabitStatusRequest' }
+      responses:
+        '200':
+          description: Thói quen sau khi đổi trạng thái
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HabitResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /habits/{habitId}/sessions/start:
+    post:
+      tags: [Sessions]
+      summary: Bắt đầu phiên bấm giờ (RUNNING)
+      operationId: startSession
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+      responses:
+        '201':
+          description: Phiên mới ở trạng thái RUNNING
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `SESSION_CONFLICT` – thói quen đã có phiên RUNNING/PAUSED (`details[0].field = "activeSessionId"`);
+            hoặc `HABIT_NOT_ACTIVE`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /habits/{habitId}/sessions/active:
+    get:
+      tags: [Sessions]
+      summary: Lấy phiên đang mở để khôi phục đồng hồ khi tải lại trang
+      operationId: getActiveSession
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+      responses:
+        '200':
+          description: Phiên RUNNING hoặc PAUSED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '204': { description: Không có phiên đang mở }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /sessions/{sessionId}/pause:
+    post:
+      tags: [Sessions]
+      summary: Tạm dừng phiên (RUNNING → PAUSED)
+      operationId: pauseSession
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Phiên sau khi tạm dừng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /sessions/{sessionId}/resume:
+    post:
+      tags: [Sessions]
+      summary: Tiếp tục phiên (PAUSED → RUNNING)
+      operationId: resumeSession
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Phiên sau khi tiếp tục
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /sessions/{sessionId}/finish:
+    post:
+      tags: [Sessions]
+      summary: Hoàn thành phiên (→ COMPLETED), tùy chọn tự động check-in
+      operationId: finishSession
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinishSessionRequest' }
+      responses:
+        '200':
+          description: Phiên đã hoàn thành (và check-in nếu có)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinishSessionResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`SESSION_EXPIRED` – phiên đã quá `expiresAt`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /sessions/{sessionId}/cancel:
+    post:
+      tags: [Sessions]
+      summary: Hủy phiên (→ CANCELLED, không ghi nhận thời lượng)
+      operationId: cancelSession
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Phiên đã hủy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /habits/{habitId}/check-ins:
+    post:
+      tags: [Check-ins]
+      summary: Check-in hôm nay (theo ngày địa phương)
+      description: |
+        `localDate` do server tính từ thời điểm UTC hiện tại và `timezoneIana` của người dùng.
+        Trong một transaction: ghi `habit_check_ins` (UNIQUE habit_id + local_date), cập nhật streak,
+        ghi `CheckInCompleted` vào `outbox_events`.
+      operationId: createCheckIn
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckInRequest' }
+      responses:
+        '201':
+          description: Check-in thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckInResultResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`CHECKIN_ALREADY_EXISTS` (đã check-in hôm nay) hoặc `HABIT_NOT_ACTIVE`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    get:
+      tags: [Check-ins]
+      summary: Lịch sử check-in của thói quen
+      operationId: listCheckIns
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+        - name: from
+          in: query
+          description: Ngày địa phương bắt đầu (mặc định 30 ngày trước)
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Ngày địa phương kết thúc (mặc định hôm nay). Khoảng tối đa 366 ngày.
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Trang lịch sử check-in (mới nhất trước)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckInPageResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /habits/{habitId}/progress:
+    get:
+      tags: [Check-ins]
+      summary: Tóm tắt tiến độ (streak, tỷ lệ hoàn thành, chuỗi ngày cho biểu đồ)
+      operationId: getHabitProgress
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+        - name: days
+          in: query
+          description: Số ngày gần nhất dùng cho biểu đồ
+          schema: { type: integer, enum: [7, 30, 90], default: 30 }
+      responses:
+        '200':
+          description: Tóm tắt tiến độ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HabitProgressResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /ai-coach/habits/{habitId}/analyze:
+    post:
+      tags: [AI Coach]
+      summary: Yêu cầu AI phân tích 7 ngày và đề xuất mục tiêu
+      description: |
+        Chỉ gửi thống kê tối thiểu (không PII) sang LLM qua Spring AI, timeout 10 giây.
+        Đề xuất hợp lệ được lưu `PENDING_CONFIRMATION`; chưa thay đổi thói quen.
+      operationId: analyzeHabit
+      parameters:
+        - $ref: '#/components/parameters/HabitId'
+      responses:
+        '201':
+          description: Đề xuất chờ người dùng xác nhận
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecommendationResponse' }
+        '400':
+          description: '`INSUFFICIENT_HISTORY` – chưa đủ dữ liệu 7 ngày'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: '`AI_RESPONSE_INVALID` – AI trả dữ liệu sai cấu trúc/ngoài giới hạn, không lưu'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: '`AI_PROVIDER_UNAVAILABLE` – LLM timeout/lỗi/hết quota'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /ai-coach/recommendations:
+    get:
+      tags: [AI Coach]
+      summary: Lịch sử đề xuất AI của tôi
+      operationId: listRecommendations
+      parameters:
+        - name: habitId
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/RecommendationStatus' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Trang đề xuất (mới nhất trước)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecommendationPageResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /ai-coach/recommendations/{recommendationId}/confirm:
+    post:
+      tags: [AI Coach]
+      summary: Xác nhận áp dụng đề xuất (→ ACCEPTED, cập nhật mục tiêu thói quen)
+      operationId: confirmRecommendation
+      parameters:
+        - $ref: '#/components/parameters/RecommendationId'
+      responses:
+        '200':
+          description: Đề xuất đã áp dụng, kèm thói quen sau cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfirmRecommendationResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /ai-coach/recommendations/{recommendationId}/reject:
+    post:
+      tags: [AI Coach]
+      summary: Từ chối đề xuất (→ REJECTED)
+      operationId: rejectRecommendation
+      parameters:
+        - $ref: '#/components/parameters/RecommendationId'
+      responses:
+        '200':
+          description: Đề xuất đã bị từ chối
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecommendationResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ===================================================================
+  # CHALLENGE SERVICE
+  # ===================================================================
+  /challenges:
+    get:
+      tags: [Challenges]
+      summary: Danh sách thử thách của tôi
+      operationId: listChallenges
+      parameters:
+        - name: scope
+          in: query
+          description: '`hosted` – tôi tạo; `joined` – tôi đang tham gia (ACTIVE); `all` – cả hai'
+          schema: { type: string, enum: [all, hosted, joined], default: all }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ChallengeStatus' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Trang thử thách
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChallengePageResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Challenges]
+      summary: Tạo thử thách (CHALLENGE_HOST hoặc SYSTEM_ADMIN)
+      description: Hệ thống sinh `inviteCode` duy nhất; người tạo tự động là participant với vai trò HOST.
+      operationId: createChallenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateChallengeRequest' }
+      responses:
+        '201':
+          description: Thử thách mới
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChallengeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /challenges/join:
+    post:
+      tags: [Challenges]
+      summary: Tham gia thử thách bằng mã mời
+      description: |
+        `linkedHabitId` phải là thói quen ACTIVE của người dùng; challenge-service kiểm tra qua
+        API nội bộ của habit-service. Người đã rời (LEFT) tham gia lại sẽ được kích hoạt lại bản ghi cũ.
+      operationId: joinChallenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JoinChallengeRequest' }
+      responses:
+        '200':
+          description: Tham gia thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChallengeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /challenges/{challengeId}:
+    get:
+      tags: [Challenges]
+      summary: Chi tiết thử thách (host hoặc thành viên)
+      description: '`inviteCode` chỉ trả về cho host.'
+      operationId: getChallenge
+      parameters:
+        - $ref: '#/components/parameters/ChallengeId'
+      responses:
+        '200':
+          description: Chi tiết thử thách
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChallengeResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Challenges]
+      summary: Sửa thử thách (chỉ host sở hữu)
+      operationId: updateChallenge
+      parameters:
+        - $ref: '#/components/parameters/ChallengeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateChallengeRequest' }
+      responses:
+        '200':
+          description: Thử thách sau khi sửa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChallengeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /challenges/{challengeId}/cancel:
+    post:
+      tags: [Challenges]
+      summary: Hủy thử thách (chỉ host sở hữu, → CANCELLED)
+      operationId: cancelChallenge
+      parameters:
+        - $ref: '#/components/parameters/ChallengeId'
+      responses:
+        '200':
+          description: Thử thách đã hủy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChallengeResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /challenges/{challengeId}/invite-code:
+    post:
+      tags: [Challenges]
+      summary: Tạo mã mời mới, mã cũ hết hiệu lực (chỉ host sở hữu)
+      operationId: regenerateInviteCode
+      parameters:
+        - $ref: '#/components/parameters/ChallengeId'
+      responses:
+        '200':
+          description: Thử thách với mã mời mới
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChallengeResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /challenges/{challengeId}/leave:
+    post:
+      tags: [Challenges]
+      summary: Rời thử thách (→ LEFT)
+      operationId: leaveChallenge
+      parameters:
+        - $ref: '#/components/parameters/ChallengeId'
+      responses:
+        '204': { description: Đã rời thử thách }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`HOST_CANNOT_LEAVE` hoặc đã rời trước đó (`NOT_CHALLENGE_MEMBER`)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /challenges/{challengeId}/participants:
+    get:
+      tags: [Challenges]
+      summary: Danh sách thành viên và tiến độ
+      operationId: listParticipants
+      parameters:
+        - $ref: '#/components/parameters/ChallengeId'
+        - name: status
+          in: query
+          schema: { type: string, enum: [ACTIVE, LEFT] }
+      responses:
+        '200':
+          description: Thành viên thử thách
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ParticipantListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /challenges/{challengeId}/participants/me:
+    patch:
+      tags: [Challenges]
+      summary: Đổi thói quen gắn với thử thách
+      operationId: updateMyParticipation
+      parameters:
+        - $ref: '#/components/parameters/ChallengeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateParticipationRequest' }
+      responses:
+        '200':
+          description: Thông tin tham gia sau khi đổi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ParticipantResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /challenges/{challengeId}/leaderboard:
+    get:
+      tags: [Leaderboard]
+      summary: Bảng xếp hạng XP (Redis Sorted Set, fallback MySQL)
+      operationId: getLeaderboard
+      parameters:
+        - $ref: '#/components/parameters/ChallengeId'
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Bảng xếp hạng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaderboardResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/challenges/{challengeId}/leaderboard/reconcile:
+    post:
+      tags: [Leaderboard]
+      summary: Đối soát Redis leaderboard từ xp_ledger (SYSTEM_ADMIN)
+      operationId: reconcileLeaderboard
+      parameters:
+        - $ref: '#/components/parameters/ChallengeId'
+      responses:
+        '200':
+          description: Kết quả đối soát
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReconcileResultResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Danh sách thông báo của tôi (mới nhất trước)
+      operationId: listNotifications
+      parameters:
+        - name: unreadOnly
+          in: query
+          schema: { type: boolean, default: false }
+        - name: type
+          in: query
+          schema: { $ref: '#/components/schemas/NotificationType' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Trang thông báo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPageResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /notifications/unread-count:
+    get:
+      tags: [Notifications]
+      summary: Số thông báo chưa đọc (cho chuông)
+      operationId: getUnreadCount
+      responses:
+        '200':
+          description: Số chưa đọc
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnreadCountResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /notifications/{notificationId}/read:
+    patch:
+      tags: [Notifications]
+      summary: Đánh dấu một thông báo đã đọc
+      description: Thông báo của người khác trả 404 để không lộ sự tồn tại.
+      operationId: markNotificationRead
+      parameters:
+        - $ref: '#/components/parameters/NotificationId'
+      responses:
+        '200':
+          description: Thông báo sau khi đánh dấu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /notifications/read-all:
+    patch:
+      tags: [Notifications]
+      summary: Đánh dấu tất cả đã đọc
+      operationId: markAllNotificationsRead
+      responses:
+        '200':
+          description: Số thông báo vừa được đánh dấu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarkAllReadResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Access token JWT (HS256), hạn 15 phút. Claims: `sub` (userId), `role`
+        (`MEMBER` | `CHALLENGE_HOST` | `SYSTEM_ADMIN`), `iat`, `exp`.
+
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    HabitId:
+      name: habitId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    RecommendationId:
+      name: recommendationId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    ChallengeId:
+      name: challengeId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    NotificationId:
+      name: notificationId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    Page:
+      name: page
+      in: query
+      description: Số trang, bắt đầu từ 0
+      schema: { type: integer, minimum: 0, default: 0 }
+    Size:
+      name: size
+      in: query
+      description: Số phần tử mỗi trang
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  headers:
+    X-Correlation-Id:
+      description: Mã truy vết request liên service (UUID)
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: |
+        Dữ liệu không hợp lệ – `VALIDATION_ERROR`, `INVALID_TIMEZONE`, `INVALID_STATE_TRANSITION`,
+        `CATEGORY_NOT_AVAILABLE`, `HABIT_NOT_DUE_TODAY`, `INVALID_LINKED_HABIT`, `INSUFFICIENT_HISTORY`.
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/X-Correlation-Id' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Dữ liệu không hợp lệ.
+              details:
+                - field: targetValue
+                  message: phải lớn hơn 0
+            meta:
+              timestampUtc: '2026-12-30T14:10:00Z'
+              correlationId: 9f2a1c3d-5b7e-4f10-8a2b-1c2d3e4f5a6b
+    Unauthorized:
+      description: '`UNAUTHORIZED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN`'
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/X-Correlation-Id' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            success: false
+            error:
+              code: TOKEN_EXPIRED
+              message: Phiên đăng nhập đã hết hạn.
+            meta:
+              timestampUtc: '2026-12-30T14:10:00Z'
+              correlationId: 9f2a1c3d-5b7e-4f10-8a2b-1c2d3e4f5a6b
+    Forbidden:
+      description: '`FORBIDDEN`, `NOT_RESOURCE_OWNER`, `HOST_ROLE_REQUIRED`, `NOT_CHALLENGE_MEMBER`, `ACCOUNT_DISABLED`'
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/X-Correlation-Id' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            success: false
+            error:
+              code: NOT_RESOURCE_OWNER
+              message: Bạn không có quyền thao tác trên tài nguyên này.
+            meta:
+              timestampUtc: '2026-12-30T14:10:00Z'
+              correlationId: 9f2a1c3d-5b7e-4f10-8a2b-1c2d3e4f5a6b
+    NotFound:
+      description: '`RESOURCE_NOT_FOUND`, `INVITE_CODE_NOT_FOUND`'
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/X-Correlation-Id' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            success: false
+            error:
+              code: RESOURCE_NOT_FOUND
+              message: Không tìm thấy thói quen.
+            meta:
+              timestampUtc: '2026-12-30T14:10:00Z'
+              correlationId: 9f2a1c3d-5b7e-4f10-8a2b-1c2d3e4f5a6b
+    Conflict:
+      description: |
+        Xung đột trạng thái – `EMAIL_ALREADY_EXISTS`, `CATEGORY_ALREADY_EXISTS`, `HABIT_ARCHIVED`,
+        `HABIT_NOT_ACTIVE`, `SESSION_CONFLICT`, `SESSION_EXPIRED`, `CHECKIN_ALREADY_EXISTS`,
+        `ALREADY_JOINED_CHALLENGE`, `CHALLENGE_CLOSED`, `HOST_CANNOT_LEAVE`,
+        `RECOMMENDATION_ALREADY_RESOLVED`, `CANNOT_CHANGE_OWN_ROLE`.
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/X-Correlation-Id' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example:
+            success: false
+            error:
+              code: CHECKIN_ALREADY_EXISTS
+              message: Bạn đã check-in thói quen này hôm nay.
+            meta:
+              timestampUtc: '2026-12-30T14:10:00Z'
+              correlationId: 9f2a1c3d-5b7e-4f10-8a2b-1c2d3e4f5a6b
+
+  schemas:
+    # ------------------------------------------------------------ Envelope
+    Meta:
+      type: object
+      required: [timestampUtc, correlationId]
+      properties:
+        timestampUtc: { type: string, format: date-time, example: '2026-12-30T14:10:00Z' }
+        correlationId: { type: string, example: 9f2a1c3d-5b7e-4f10-8a2b-1c2d3e4f5a6b }
+    PageMeta:
+      allOf:
+        - $ref: '#/components/schemas/Meta'
+        - type: object
+          required: [page, size, totalElements, totalPages]
+          properties:
+            page: { type: integer, example: 0 }
+            size: { type: integer, example: 20 }
+            totalElements: { type: integer, format: int64, example: 42 }
+            totalPages: { type: integer, example: 3 }
+    SuccessEnvelope:
+      type: object
+      required: [success, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        meta: { $ref: '#/components/schemas/Meta' }
+    PagedEnvelope:
+      type: object
+      required: [success, meta]
+      properties:
+        success: { type: boolean, enum: [true] }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+    ErrorCode:
+      type: string
+      enum:
+        - VALIDATION_ERROR
+        - INVALID_TIMEZONE
+        - INVALID_STATE_TRANSITION
+        - CATEGORY_NOT_AVAILABLE
+        - HABIT_NOT_DUE_TODAY
+        - INVALID_LINKED_HABIT
+        - INSUFFICIENT_HISTORY
+        - UNAUTHORIZED
+        - TOKEN_EXPIRED
+        - INVALID_CREDENTIALS
+        - INVALID_REFRESH_TOKEN
+        - FORBIDDEN
+        - ACCOUNT_DISABLED
+        - NOT_RESOURCE_OWNER
+        - HOST_ROLE_REQUIRED
+        - NOT_CHALLENGE_MEMBER
+        - RESOURCE_NOT_FOUND
+        - INVITE_CODE_NOT_FOUND
+        - EMAIL_ALREADY_EXISTS
+        - CATEGORY_ALREADY_EXISTS
+        - CANNOT_CHANGE_OWN_ROLE
+        - HABIT_ARCHIVED
+        - HABIT_NOT_ACTIVE
+        - SESSION_CONFLICT
+        - SESSION_EXPIRED
+        - CHECKIN_ALREADY_EXISTS
+        - ALREADY_JOINED_CHALLENGE
+        - CHALLENGE_CLOSED
+        - HOST_CANNOT_LEAVE
+        - RECOMMENDATION_ALREADY_RESOLVED
+        - AI_RESPONSE_INVALID
+        - AI_PROVIDER_UNAVAILABLE
+        - SERVICE_UNAVAILABLE
+        - INTERNAL_ERROR
+    ErrorDetail:
+      type: object
+      required: [message]
+      properties:
+        field: { type: string, example: targetValue }
+        message: { type: string, example: phải lớn hơn 0 }
+    ErrorResponse:
+      type: object
+      required: [success, error, meta]
+      properties:
+        success: { type: boolean, enum: [false] }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { $ref: '#/components/schemas/ErrorCode' }
+            message:
+              type: string
+              description: Thông điệp tiếng Việt, hiển thị trực tiếp cho người dùng
+            details:
+              type: array
+              items: { $ref: '#/components/schemas/ErrorDetail' }
+        meta: { $ref: '#/components/schemas/Meta' }
+
+    # ------------------------------------------------------------ Enums
+    RoleName:
+      type: string
+      enum: [MEMBER, CHALLENGE_HOST, SYSTEM_ADMIN]
+    PrivacyLevel:
+      type: string
+      enum: [PUBLIC, FRIENDS, PRIVATE]
+    HabitStatus:
+      type: string
+      enum: [ACTIVE, PAUSED, ARCHIVED]
+    FrequencyType:
+      type: string
+      enum: [DAILY, WEEKLY, CUSTOM]
+    DayOfWeek:
+      type: string
+      enum: [MON, TUE, WED, THU, FRI, SAT, SUN]
+    SessionStatus:
+      type: string
+      enum: [RUNNING, PAUSED, COMPLETED, EXPIRED, CANCELLED]
+    RecommendationStatus:
+      type: string
+      enum: [PENDING_CONFIRMATION, ACCEPTED, REJECTED]
+    ChallengeStatus:
+      type: string
+      enum: [UPCOMING, ACTIVE, COMPLETED, CANCELLED]
+    NotificationType:
+      type: string
+      enum: [STREAK_AT_RISK, CHALLENGE_CHECKIN, LEADERBOARD_RANK_UP, SYSTEM]
+
+    # ------------------------------------------------------------ Auth
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email: { type: string, format: email, maxLength: 150, example: chien@habitarena.vn }
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: Có ít nhất một chữ cái và một chữ số
+          example: Habit2026
+        displayName: { type: string, minLength: 2, maxLength: 100, example: Lê Trung Chiến }
+        timezoneIana:
+          type: string
+          description: Múi giờ IANA; bỏ trống dùng `Asia/Ho_Chi_Minh`
+          example: Asia/Ho_Chi_Minh
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, example: chien@habitarena.vn }
+        password: { type: string, format: password, example: Habit2026 }
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string, example: 3q2+7w==.d1c7... }
+    UserSummary:
+      type: object
+      required: [id, email, role, displayName]
+      properties:
+        id: { type: integer, format: int64, example: 101 }
+        email: { type: string, format: email, example: chien@habitarena.vn }
+        role: { $ref: '#/components/schemas/RoleName' }
+        displayName: { type: string, example: Lê Trung Chiến }
+    AuthTokens:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresIn, refreshExpiresIn, user]
+      properties:
+        accessToken: { type: string, example: eyJhbGciOiJIUzI1NiJ9... }
+        refreshToken: { type: string, example: 3q2+7w==.d1c7... }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresIn: { type: integer, description: Số giây access token còn hiệu lực, example: 900 }
+        refreshExpiresIn: { type: integer, description: Số giây refresh token còn hiệu lực, example: 604800 }
+        user: { $ref: '#/components/schemas/UserSummary' }
+    AuthTokensResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/AuthTokens' }
+
+    # ------------------------------------------------------------ Profile
+    Profile:
+      type: object
+      required: [userId, email, role, displayName, timezoneIana, reminderEnabled, reminderHour, privacyLevel, updatedAt]
+      properties:
+        userId: { type: integer, format: int64, example: 101 }
+        email: { type: string, format: email, example: chien@habitarena.vn }
+        role: { $ref: '#/components/schemas/RoleName' }
+        displayName: { type: string, example: Lê Trung Chiến }
+        avatarUrl: { type: string, format: uri, nullable: true }
+        timezoneIana: { type: string, example: Asia/Ho_Chi_Minh }
+        reminderEnabled: { type: boolean, example: true }
+        reminderHour: { type: integer, minimum: 0, maximum: 23, example: 21 }
+        privacyLevel: { $ref: '#/components/schemas/PrivacyLevel' }
+        updatedAt: { type: string, format: date-time }
+    UpdateProfileRequest:
+      type: object
+      required: [displayName, timezoneIana, reminderEnabled, reminderHour, privacyLevel]
+      properties:
+        displayName: { type: string, minLength: 2, maxLength: 100, example: Lê Trung Chiến }
+        avatarUrl: { type: string, format: uri, maxLength: 500, nullable: true }
+        timezoneIana:
+          type: string
+          maxLength: 64
+          description: Phải là mã có trong IANA tz database (`ZoneId.of` hợp lệ, không chấp nhận dạng `GMT+7`)
+          example: Asia/Tokyo
+        reminderEnabled: { type: boolean, example: true }
+        reminderHour: { type: integer, minimum: 0, maximum: 23, example: 21 }
+        privacyLevel: { $ref: '#/components/schemas/PrivacyLevel' }
+    ProfileResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Profile' }
+
+    # ------------------------------------------------------------ Admin users
+    AdminUser:
+      allOf:
+        - $ref: '#/components/schemas/UserSummary'
+        - type: object
+          required: [active, createdAt]
+          properties:
+            active: { type: boolean }
+            createdAt: { type: string, format: date-time }
+    ChangeRoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: '#/components/schemas/RoleName' }
+    AdminUserResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/AdminUser' }
+    AdminUserPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PagedEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/AdminUser' }
+
+    # ------------------------------------------------------------ Categories
+    Category:
+      type: object
+      required: [id, name, slug, active]
+      properties:
+        id: { type: integer, format: int64, example: 2 }
+        name: { type: string, example: Học tập & Đọc sách }
+        slug: { type: string, example: hoc-tap-doc-sach }
+        icon: { type: string, nullable: true, example: book-open }
+        active: { type: boolean, example: true }
+    CategoryRequest:
+      type: object
+      required: [name, slug]
+      properties:
+        name: { type: string, maxLength: 100 }
+        slug: { type: string, maxLength: 100, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        icon: { type: string, maxLength: 50, nullable: true }
+        active: { type: boolean, default: true }
+    CategoryResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Category' }
+    CategoryListResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/Category' }
+
+    # ------------------------------------------------------------ Habits
+    HabitSchedule:
+      type: object
+      required: [frequencyType, daysOfWeek, startDate]
+      properties:
+        frequencyType: { $ref: '#/components/schemas/FrequencyType' }
+        daysOfWeek:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: |
+            Các ngày trong tuần áp dụng. Lưu DB dạng bitmask `days_of_week_mask`
+            (MON=1, TUE=2, WED=4, THU=8, FRI=16, SAT=32, SUN=64). `DAILY` tương đương đủ 7 ngày.
+          items: { $ref: '#/components/schemas/DayOfWeek' }
+          example: [MON, TUE, WED, THU, FRI]
+        startDate: { type: string, format: date, example: '2026-12-21' }
+        endDate:
+          type: string
+          format: date
+          nullable: true
+          description: Phải >= startDate; null = không giới hạn
+    HabitRequest:
+      type: object
+      required: [title, categoryId, unit, targetValue, schedule]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150, example: Đọc sách }
+        categoryId: { type: integer, format: int64, example: 2 }
+        unit: { type: string, minLength: 1, maxLength: 30, example: phút }
+        targetValue: { type: integer, minimum: 1, example: 30 }
+        schedule: { $ref: '#/components/schemas/HabitSchedule' }
+    Habit:
+      type: object
+      required: [id, title, category, unit, targetValue, status, currentStreak, bestStreak, schedule, createdAt]
+      properties:
+        id: { type: integer, format: int64, example: 12 }
+        title: { type: string, example: Đọc sách }
+        category: { $ref: '#/components/schemas/Category' }
+        unit: { type: string, example: phút }
+        targetValue: { type: integer, example: 30 }
+        status: { $ref: '#/components/schemas/HabitStatus' }
+        currentStreak: { type: integer, example: 6 }
+        bestStreak: { type: integer, example: 10 }
+        schedule: { $ref: '#/components/schemas/HabitSchedule' }
+        dueToday:
+          type: boolean
+          description: Thói quen có lịch hôm nay theo múi giờ người dùng
+        checkedInToday: { type: boolean }
+        activeSessionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Id phiên RUNNING/PAUSED nếu có
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ChangeHabitStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/HabitStatus' }
+    HabitResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Habit' }
+    HabitListResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/Habit' }
+
+    # ------------------------------------------------------------ Sessions
+    Session:
+      type: object
+      required: [id, habitId, status, startedAt, accumulatedSec, elapsedSec, expiresAt, serverTimeUtc]
+      properties:
+        id: { type: integer, format: int64, example: 502 }
+        habitId: { type: integer, format: int64, example: 12 }
+        status: { $ref: '#/components/schemas/SessionStatus' }
+        startedAt: { type: string, format: date-time }
+        lastResumedAt: { type: string, format: date-time, nullable: true }
+        endedAt: { type: string, format: date-time, nullable: true }
+        accumulatedSec:
+          type: integer
+          minimum: 0
+          description: Tổng giây đã chốt (không gồm đoạn đang chạy)
+          example: 1080
+        elapsedSec:
+          type: integer
+          minimum: 0
+          description: Tổng giây thực tại thời điểm server trả về (accumulatedSec + đoạn đang chạy nếu RUNNING)
+          example: 1122
+        expiresAt: { type: string, format: date-time }
+        serverTimeUtc:
+          type: string
+          format: date-time
+          description: Giờ server, giúp client đồng bộ đồng hồ
+    SessionResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Session' }
+    FinishSessionRequest:
+      type: object
+      properties:
+        autoCheckIn: { type: boolean, default: false }
+        achievedValue:
+          type: integer
+          minimum: 1
+          description: Dùng khi autoCheckIn = true; bỏ trống thì bằng targetValue
+          example: 30
+        note: { type: string, maxLength: 500 }
+    FinishSessionResult:
+      type: object
+      required: [session]
+      properties:
+        session: { $ref: '#/components/schemas/Session' }
+        checkIn:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/CheckInResult'
+          nullable: true
+        checkInSkippedReason:
+          type: string
+          nullable: true
+          enum: [CHECKIN_ALREADY_EXISTS, HABIT_NOT_DUE_TODAY, null]
+          description: Lý do không tự động check-in được (phiên vẫn COMPLETED)
+    FinishSessionResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/FinishSessionResult' }
+
+    # ------------------------------------------------------------ Check-ins
+    CheckInRequest:
+      type: object
+      properties:
+        achievedValue:
+          type: integer
+          minimum: 1
+          description: Bỏ trống = targetValue (check-in 1 chạm)
+          example: 30
+        sessionId: { type: integer, format: int64, nullable: true, example: 502 }
+        note: { type: string, maxLength: 500, example: Đọc xong 2 chương Clean Architecture }
+    CheckIn:
+      type: object
+      required: [id, habitId, localDate, achievedValue, completed, checkedInAtUtc]
+      properties:
+        id: { type: integer, format: int64, example: 901 }
+        habitId: { type: integer, format: int64, example: 12 }
+        sessionId: { type: integer, format: int64, nullable: true }
+        localDate: { type: string, format: date, example: '2026-12-30' }
+        achievedValue: { type: integer, example: 30 }
+        completed: { type: boolean, description: achievedValue >= targetValue }
+        checkedInAtUtc: { type: string, format: date-time }
+        note: { type: string, nullable: true }
+    CheckInResult:
+      allOf:
+        - $ref: '#/components/schemas/CheckIn'
+        - type: object
+          required: [currentStreak, bestStreak, completionRate7d]
+          properties:
+            currentStreak: { type: integer, example: 6 }
+            bestStreak: { type: integer, example: 10 }
+            completionRate7d: { type: number, format: double, minimum: 0, maximum: 1, example: 0.86 }
+            eventId:
+              type: string
+              description: eventId của CheckInCompleted trong outbox
+              example: 7c1e2a90-4b3f-4e11-9c2a-1a2b3c4d5e6f
+    CheckInResultResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CheckInResult' }
+    CheckInPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PagedEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/CheckIn' }
+    DailyProgress:
+      type: object
+      required: [localDate, due, completed]
+      properties:
+        localDate: { type: string, format: date }
+        due: { type: boolean, description: Ngày có trong lịch lặp }
+        completed: { type: boolean }
+        achievedValue: { type: integer, nullable: true }
+    HabitProgress:
+      type: object
+      required: [habitId, currentStreak, bestStreak, completionRate7d, completionRate30d, totalAchievedValue, days]
+      properties:
+        habitId: { type: integer, format: int64, example: 12 }
+        currentStreak: { type: integer, example: 6 }
+        bestStreak: { type: integer, example: 10 }
+        completionRate7d: { type: number, format: double, example: 0.86 }
+        completionRate30d: { type: number, format: double, example: 0.73 }
+        totalAchievedValue: { type: integer, format: int64, example: 690 }
+        days:
+          type: array
+          description: Một phần tử mỗi ngày trong khoảng `days`, cũ nhất trước
+          items: { $ref: '#/components/schemas/DailyProgress' }
+    HabitProgressResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/HabitProgress' }
+
+    # ------------------------------------------------------------ AI Coach
+    Recommendation:
+      type: object
+      required: [id, habitId, status, summaryText, currentTarget, suggestedTarget, suggestedDaysPerWeek, createdAt]
+      properties:
+        id: { type: integer, format: int64, example: 44 }
+        habitId: { type: integer, format: int64, example: 12 }
+        status: { $ref: '#/components/schemas/RecommendationStatus' }
+        summaryText: { type: string, example: 7 ngày qua bạn hoàn thành 5/7 ngày với thời lượng trung bình 24 phút. }
+        currentTarget: { type: integer, example: 30 }
+        suggestedTarget:
+          type: integer
+          minimum: 1
+          description: Được backend giới hạn trong 50%–150% mục tiêu hiện tại
+          example: 25
+        suggestedDaysPerWeek: { type: integer, minimum: 1, maximum: 7, example: 6 }
+        rationale: { type: string, nullable: true, example: Giảm nhẹ mục tiêu giúp giữ nhịp đều và giảm nguy cơ đứt chuỗi cuối tuần. }
+        createdAt: { type: string, format: date-time }
+        confirmedAt: { type: string, format: date-time, nullable: true }
+    RecommendationResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Recommendation' }
+    RecommendationPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PagedEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/Recommendation' }
+    ConfirmRecommendationResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [recommendation, habit]
+              properties:
+                recommendation: { $ref: '#/components/schemas/Recommendation' }
+                habit: { $ref: '#/components/schemas/Habit' }
+
+    # ------------------------------------------------------------ Challenges
+    CreateChallengeRequest:
+      type: object
+      required: [title, targetRule, startDate, endDate]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150, example: 30 Ngày Đọc Sách }
+        description: { type: string, maxLength: 2000, nullable: true }
+        targetRule: { type: string, maxLength: 255, example: Check-in tối thiểu 5 ngày/tuần }
+        startDate: { type: string, format: date, description: Không ở quá khứ, example: '2027-01-04' }
+        endDate: { type: string, format: date, description: '>= startDate', example: '2027-02-02' }
+        linkedHabitId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Thói quen của host dùng để tính XP cho chính host
+    UpdateChallengeRequest:
+      type: object
+      required: [title, targetRule, startDate, endDate]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150 }
+        description: { type: string, maxLength: 2000, nullable: true }
+        targetRule: { type: string, maxLength: 255 }
+        startDate: { type: string, format: date, description: Không đổi được khi thử thách đã ACTIVE }
+        endDate: { type: string, format: date }
+    JoinChallengeRequest:
+      type: object
+      required: [inviteCode, linkedHabitId]
+      properties:
+        inviteCode: { type: string, maxLength: 32, example: READ30-XK9 }
+        linkedHabitId: { type: integer, format: int64, example: 12 }
+    UpdateParticipationRequest:
+      type: object
+      required: [linkedHabitId]
+      properties:
+        linkedHabitId: { type: integer, format: int64, example: 15 }
+    Challenge:
+      type: object
+      required: [id, hostUserId, hostDisplayName, title, targetRule, startDate, endDate, status, participantCount, myRole, createdAt]
+      properties:
+        id: { type: integer, format: int64, example: 7 }
+        hostUserId: { type: integer, format: int64, example: 101 }
+        hostDisplayName: { type: string, example: Lê Trung Chiến }
+        title: { type: string, example: 30 Ngày Đọc Sách }
+        description: { type: string, nullable: true }
+        inviteCode:
+          type: string
+          nullable: true
+          description: Chỉ trả về cho host; null với thành viên thường
+          example: READ30-XK9
+        targetRule: { type: string, example: Check-in tối thiểu 5 ngày/tuần }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        status: { $ref: '#/components/schemas/ChallengeStatus' }
+        participantCount: { type: integer, example: 8 }
+        myRole:
+          type: string
+          nullable: true
+          enum: [HOST, MEMBER, null]
+        myLinkedHabitId: { type: integer, format: int64, nullable: true }
+        createdAt: { type: string, format: date-time }
+    ChallengeResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Challenge' }
+    ChallengePageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PagedEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/Challenge' }
+    Participant:
+      type: object
+      required: [userId, displayName, roleInChallenge, status, joinedAt, totalXp, checkInDays]
+      properties:
+        userId: { type: integer, format: int64, example: 102 }
+        displayName: { type: string, example: Minh Anh }
+        avatarUrl: { type: string, nullable: true }
+        roleInChallenge: { type: string, enum: [HOST, MEMBER] }
+        status: { type: string, enum: [ACTIVE, LEFT] }
+        linkedHabitId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Chỉ trả về cho chính người đó và host
+        joinedAt: { type: string, format: date-time }
+        leftAt: { type: string, format: date-time, nullable: true }
+        totalXp: { type: integer, example: 340 }
+        checkInDays:
+          type: integer
+          description: Số ngày đã check-in được cộng XP trong thử thách
+          example: 14
+    ParticipantResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Participant' }
+    ParticipantListResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/Participant' }
+
+    # ------------------------------------------------------------ Leaderboard
+    LeaderboardEntry:
+      type: object
+      required: [rank, userId, displayName, totalXp]
+      properties:
+        rank: { type: integer, example: 1 }
+        userId: { type: integer, format: int64, example: 102 }
+        displayName: { type: string, example: Minh Anh }
+        avatarUrl: { type: string, nullable: true }
+        totalXp: { type: integer, example: 340 }
+        currentStreak:
+          type: integer
+          nullable: true
+          description: Streak gần nhất nhận từ event CheckInCompleted
+          example: 12
+    Leaderboard:
+      type: object
+      required: [challengeId, source, entries, generatedAtUtc]
+      properties:
+        challengeId: { type: integer, format: int64, example: 7 }
+        source:
+          type: string
+          enum: [REDIS, MYSQL_FALLBACK]
+          description: Nguồn dữ liệu trả về
+        entries:
+          type: array
+          items: { $ref: '#/components/schemas/LeaderboardEntry' }
+        me:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/LeaderboardEntry'
+          nullable: true
+          description: Dòng của người đang xem (kể cả ngoài top `limit`)
+        generatedAtUtc: { type: string, format: date-time }
+    LeaderboardResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Leaderboard' }
+    ReconcileResult:
+      type: object
+      required: [challengeId, membersSynced, mismatchesFixed, reconciledAtUtc]
+      properties:
+        challengeId: { type: integer, format: int64, example: 7 }
+        membersSynced: { type: integer, example: 8 }
+        mismatchesFixed: { type: integer, description: Số thành viên có điểm Redis lệch MySQL trước khi sửa, example: 1 }
+        reconciledAtUtc: { type: string, format: date-time }
+    ReconcileResultResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/ReconcileResult' }
+
+    # ------------------------------------------------------------ Notifications
+    Notification:
+      type: object
+      required: [id, type, refId, localDate, title, message, read, createdAt]
+      properties:
+        id: { type: integer, format: int64, example: 3001 }
+        type: { $ref: '#/components/schemas/NotificationType' }
+        refId:
+          type: integer
+          format: int64
+          description: habitId (STREAK_AT_RISK), checkInId (CHALLENGE_CHECKIN), challengeId (LEADERBOARD_RANK_UP)
+          example: 12
+        localDate: { type: string, format: date, example: '2026-12-30' }
+        title: { type: string, example: Sắp mất chuỗi 6 ngày! }
+        message: { type: string, example: Còn 3 giờ để check-in "Đọc sách". }
+        read: { type: boolean, example: false }
+        createdAt: { type: string, format: date-time }
+    NotificationResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Notification' }
+    NotificationPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PagedEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/Notification' }
+    UnreadCountResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [unreadCount]
+              properties:
+                unreadCount: { type: integer, example: 3 }
+    MarkAllReadResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [updatedCount]
+              properties:
+                updatedCount: { type: integer, example: 3 }
