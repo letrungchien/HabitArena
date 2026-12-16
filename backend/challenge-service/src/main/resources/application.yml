@@ -44,6 +44,11 @@ habitarena:
       auth: ${AUTH_SERVICE_URL:http://localhost:8081}
       habit: ${HABIT_SERVICE_URL:http://localhost:8082}
 
+# Mỗi dòng log kèm correlationId để nối log từ Gateway tới các service
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
+
 # ---------------------------------------------------------------------------
 # Health check (Spring Boot Actuator)
 #   GET /actuator/health            → trạng thái tổng (gồm MySQL, Redis)

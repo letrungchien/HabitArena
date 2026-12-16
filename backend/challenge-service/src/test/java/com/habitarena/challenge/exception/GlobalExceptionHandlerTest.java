@@ -2,6 +2,7 @@ package com.habitarena.challenge.exception;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import com.habitarena.challenge.config.CorrelationIdFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,18 +27,26 @@ class GlobalExceptionHandlerTest {
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(new DummyController())
                 .setControllerAdvice(new GlobalExceptionHandler())
+                .addFilters(new CorrelationIdFilter())
                 .build();
     }
 
     @Test
     void businessExceptionUsesItsStatusAndCode() throws Exception {
-        mockMvc.perform(get("/dummy/conflict").header("X-Correlation-Id", "abc-123"))
+        mockMvc.perform(get("/dummy/conflict").header("X-Correlation-Id", "abc-12345"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("ALREADY_JOINED_CHALLENGE"))
                 .andExpect(jsonPath("$.error.message").value("Bạn đã tham gia thử thách này."))
-                .andExpect(jsonPath("$.meta.correlationId").value("abc-123"))
+                .andExpect(jsonPath("$.meta.correlationId").value("abc-12345"))
                 .andExpect(jsonPath("$.meta.timestampUtc").exists());
+    }
+
+    @Test
+    void generatesCorrelationIdWhenMissing() throws Exception {
+        mockMvc.perform(get("/dummy/not-found"))
+                .andExpect(header().exists("X-Correlation-Id"))
+                .andExpect(jsonPath("$.meta.correlationId").isNotEmpty());
     }
 
     @Test

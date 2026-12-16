@@ -40,6 +40,11 @@ habitarena:
     # Secret dùng chung cho API nội bộ /internal/** (header X-Internal-Token)
     token: ${INTERNAL_API_TOKEN:}
 
+# Mỗi dòng log kèm correlationId để nối log từ Gateway tới các service
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
+
 # ---------------------------------------------------------------------------
 # Health check (Spring Boot Actuator)
 #   GET /actuator/health            → trạng thái tổng (gồm MySQL, Redis)

@@ -109,3 +109,30 @@ npm run dev
 docker compose --profile app up -d --build
 ```
 
+---
+
+## 6. Cấu hình môi trường, secrets và log
+
+**Spring profile** (giống nhau ở cả 4 service backend):
+
+| Profile | Khi nào dùng | Đặc điểm |
+| --- | --- | --- |
+| `dev` (mặc định) | Chạy trên máy bằng IntelliJ hoặc `mvn spring-boot:run` | Tự đọc file `.env` ở gốc repo (ví dụ `AUTH_DB_PORT=3307`), kết nối `localhost`, log `DEBUG`, health hiện chi tiết |
+| `docker` | Chạy trong `docker compose --profile app` (Dockerfile đặt sẵn) | Kết nối hạ tầng theo tên service (`mysql`, `redis`, `kafka:29092`), log `INFO` |
+
+**Secrets:** chỉ commit `.env.example` với giá trị giả. Giá trị thật để trong `.env` (đã bị `.gitignore` chặn). Tạo secret ngẫu nhiên:
+
+```bash
+openssl rand -base64 48   # dùng cho JWT_SECRET và INTERNAL_API_TOKEN
+```
+
+**Health check:** `GET /actuator/health` (tổng), `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/info` trên từng service. Docker tự đánh dấu container `unhealthy` khi health không `UP`.
+
+**Log và correlationId:** mỗi request có mã `X-Correlation-Id` (frontend hoặc Gateway sinh), được chuyển tiếp qua các service và in trong mọi dòng log:
+
+```text
+INFO [9f2a1c3d-5b7e-4f10-8a2b-1c2d3e4f5a6b] ... 
+```
+
+Xem toàn bộ log của một request: `docker compose logs -f | grep <correlationId>`.
+

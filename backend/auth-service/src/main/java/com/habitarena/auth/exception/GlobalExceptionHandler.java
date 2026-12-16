@@ -1,10 +1,12 @@
 package com.habitarena.auth.exception;
 
+import com.habitarena.auth.config.CorrelationIdFilter;
 import com.habitarena.auth.dto.response.ErrorResponse;
 import com.habitarena.auth.dto.response.ErrorResponse.ErrorDetail;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -20,8 +22,6 @@ import java.util.List;
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-
-    static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
@@ -57,7 +57,7 @@ public class GlobalExceptionHandler {
 
     private ResponseEntity<ErrorResponse> build(ErrorCode code, String message, List<ErrorDetail> details,
                                                 HttpServletRequest request) {
-        String correlationId = request.getHeader(CORRELATION_ID_HEADER);
+        String correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
         return ResponseEntity.status(code.getStatus())
                 .body(ErrorResponse.of(code.name(), message, details, correlationId));
     }

@@ -1,12 +1,14 @@
 package com.habitarena.habit.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.habitarena.habit.config.CorrelationIdFilter;
 import com.habitarena.habit.dto.response.ErrorResponse;
 import com.habitarena.habit.exception.ErrorCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -58,6 +60,6 @@ public class InternalTokenFilter extends OncePerRequestFilter {
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         objectMapper.writeValue(response.getOutputStream(), ErrorResponse.of(
                 code.name(), "API nội bộ chỉ dành cho các service của HabitArena.", List.of(),
-                request.getHeader("X-Correlation-Id")));
+                MDC.get(CorrelationIdFilter.MDC_KEY)));
     }
 }

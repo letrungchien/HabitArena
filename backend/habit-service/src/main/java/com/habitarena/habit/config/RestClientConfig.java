@@ -1,5 +1,6 @@
 package com.habitarena.habit.config;
 
+import org.slf4j.MDC;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,6 +36,14 @@ public class RestClientConfig {
                 .baseUrl(baseUrl)
                 .requestFactory(requestFactory)
                 .defaultHeader(INTERNAL_TOKEN_HEADER, props.token())
+                // Chuyển tiếp mã truy vết để nối log từ service gọi tới service được gọi
+                .requestInterceptor((request, body, execution) -> {
+                    String correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
+                    if (correlationId != null) {
+                        request.getHeaders().set(CorrelationIdFilter.HEADER, correlationId);
+                    }
+                    return execution.execute(request, body);
+                })
                 .build();
     }
 }

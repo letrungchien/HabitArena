@@ -39,4 +39,17 @@ class GatewayBasicsTest {
                 .exchange()
                 .expectStatus().isForbidden();
     }
+
+    @Test
+    void generatesCorrelationIdWhenMissing() {
+        client.get().uri("/actuator/health").exchange()
+                .expectHeader().exists("X-Correlation-Id");
+    }
+
+    @Test
+    void keepsCorrelationIdFromClient() {
+        client.get().uri("/actuator/health").header("X-Correlation-Id", "9f2a1c3d-5b7e-4f10")
+                .exchange()
+                .expectHeader().valueEquals("X-Correlation-Id", "9f2a1c3d-5b7e-4f10");
+    }
 }
