@@ -27,6 +27,11 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  flyway:
+    # Chạy các script trong src/main/resources/db/migration khi khởi động.
+    # Hibernate chỉ kiểm tra (validate) entity khớp bảng, không tự tạo bảng.
+    enabled: true
+    locations: classpath:db/migration
   data:
     redis:
       host: ${REDIS_HOST:localhost}
