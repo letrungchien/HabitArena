@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { PasswordField, TextField } from "@/components/ui/TextField";
 import { ApiError } from "@/lib/api";
-import { login, saveTokens } from "@/services/auth.service";
+import { consumeSessionExpired } from "@/lib/token-storage";
+import { login } from "@/services/auth.service";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { safeRedirect } from "@/features/auth/lib/redirect";
 import {
   validateLoginField,
   validateLoginForm,
@@ -22,8 +25,12 @@ const loginErrorMessages: Record<string, string> = {
   ACCOUNT_DISABLED: "Tài khoản của bạn đã bị khoá. Vui lòng liên hệ quản trị viên.",
 };
 
+const SESSION_EXPIRED_MESSAGE = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.";
+
 export function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { signIn } = useAuth();
   const [values, setValues] = useState<LoginFormValues>(initialValues);
   const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState<LoginErrors>({});
@@ -31,6 +38,12 @@ export function LoginForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const [formInfo, setFormInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Bị đưa về đây vì hết phiên (API trả 401 và không làm mới được token) → giải thích cho người dùng
+  useEffect(() => {
+    const expired = consumeSessionExpired() || searchParams.get("reason") === "session_expired";
+    if (expired) setFormInfo(SESSION_EXPIRED_MESSAGE);
+  }, [searchParams]);
 
   const handleChange = (field: LoginField) => (e: ChangeEvent<HTMLInputElement>) => {
     const next = { ...values, [field]: e.target.value };
@@ -66,8 +79,9 @@ export function LoginForm() {
     setFormInfo(null);
     try {
       const tokens = await login({ email: values.email.trim(), password: values.password });
-      saveTokens(tokens, remember);
-      router.push("/today");
+      signIn(tokens, remember);
+      // Quay lại trang người dùng định vào trước khi bị yêu cầu đăng nhập
+      router.replace(safeRedirect(searchParams.get("redirect")));
     } catch (err) {
       const apiErr = err instanceof ApiError ? err : null;
       const known = apiErr ? loginErrorMessages[apiErr.code] : undefined;

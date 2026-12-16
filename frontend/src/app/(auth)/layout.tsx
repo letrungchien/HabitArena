@@ -1,7 +1,12 @@
+import { Suspense } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { AuthHero } from "@/features/auth/components/AuthHero";
+import { RedirectIfAuthenticated } from "@/features/auth/components/RedirectIfAuthenticated";
 
-/** Layout cho /login và /register: không có sidebar, panel giới thiệu bên trái trên desktop. */
+/**
+ * Layout cho /login và /register: không có sidebar, panel giới thiệu bên trái trên desktop.
+ * Đã đăng nhập thì chuyển thẳng vào ứng dụng.
+ */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh">
@@ -10,7 +15,11 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="mb-8 lg:hidden">
           <Logo tone="dark" />
         </div>
-        <div className="w-full max-w-[460px]">{children}</div>
+        <div className="w-full max-w-[460px]">
+          <Suspense>
+            <RedirectIfAuthenticated>{children}</RedirectIfAuthenticated>
+          </Suspense>
+        </div>
       </main>
     </div>
   );

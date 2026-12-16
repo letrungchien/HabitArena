@@ -10,8 +10,10 @@ import {
   getAccessToken,
   getRefreshToken,
   isRemembered,
+  markSessionExpired,
   saveTokens,
 } from "@/lib/token-storage";
+import { loginUrl } from "@/features/auth/lib/redirect";
 
 /**
  * API client dùng chung. Mọi request đi qua API Gateway với tiền tố /api/v1.
@@ -75,14 +77,14 @@ async function refreshAccessToken(): Promise<string> {
   return tokens.accessToken;
 }
 
-/** Hết phiên đăng nhập: xoá token và chuyển về /login, nhớ trang đang đứng. */
+/** Hết phiên đăng nhập: xoá token và chuyển về /login, nhớ trang đang đứng để quay lại sau. */
 function handleSessionExpired(): void {
+  if (typeof window !== "undefined") markSessionExpired();
   clearTokens();
   if (typeof window === "undefined") return;
   const { pathname, search } = window.location;
   if (pathname.startsWith("/login")) return;
-  const redirect = encodeURIComponent(pathname + search);
-  window.location.assign(`/login?redirect=${redirect}&reason=session_expired`);
+  window.location.assign(loginUrl(pathname + search, "session_expired"));
 }
 
 type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };

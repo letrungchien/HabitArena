@@ -5,10 +5,11 @@ import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/brand/Logo";
 import { NavIcon } from "@/components/icons/NavIcon";
 import { getPageTitle } from "@/constants/navigation";
+import { UserMenu } from "@/components/layout/UserMenu";
 
 /**
- * Header trên cùng: tiêu đề trang, chuông thông báo, avatar.
- * Số thông báo chưa đọc và thông tin người dùng sẽ nối API ở các task sau.
+ * Header trên cùng: tiêu đề trang, chuông thông báo, menu tài khoản (tên, email, đăng xuất).
+ * Số thông báo chưa đọc sẽ nối API ở task sau.
  */
 export function Header() {
   const pathname = usePathname();
@@ -32,13 +33,7 @@ export function Header() {
           >
             <NavIcon name="notifications" className="size-6" />
           </Link>
-          <Link
-            href="/profile"
-            aria-label="Hồ sơ"
-            className="inline-flex size-10 items-center justify-center rounded-full bg-primary-100 text-primary-700 hover:bg-primary-200"
-          >
-            <NavIcon name="profile" className="size-5" />
-          </Link>
+          <UserMenu />
         </div>
       </div>
     </header>

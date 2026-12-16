@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { PasswordField, TextField } from "@/components/ui/TextField";
 import { ApiError } from "@/lib/api";
-import { register, saveTokens } from "@/services/auth.service";
+import { register } from "@/services/auth.service";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { DEFAULT_AFTER_LOGIN } from "@/features/auth/lib/redirect";
 import {
   passwordStrength,
   validateRegisterField,
@@ -52,6 +54,7 @@ const serverFieldMap: Record<string, RegisterField> = {
 
 export function RegisterForm() {
   const router = useRouter();
+  const { signIn } = useAuth();
   const [values, setValues] = useState<RegisterFormValues>(initialValues);
   const [errors, setErrors] = useState<RegisterErrors>({});
   const [touched, setTouched] = useState<Partial<Record<RegisterField, boolean>>>({});
@@ -108,8 +111,8 @@ export function RegisterForm() {
         password: values.password,
         timezoneIana: timezone,
       });
-      saveTokens(tokens);
-      router.push("/today");
+      signIn(tokens);
+      router.replace(DEFAULT_AFTER_LOGIN);
     } catch (err) {
       const apiErr = err instanceof ApiError ? err : null;
       if (apiErr?.code === "EMAIL_ALREADY_EXISTS") {

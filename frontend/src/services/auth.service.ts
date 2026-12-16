@@ -1,5 +1,5 @@
 import { api, toApiError } from "@/lib/api";
-import { clearTokens, getRefreshToken, saveTokens } from "@/lib/token-storage";
+import { clearTokens, getRefreshToken } from "@/lib/token-storage";
 import type { SuccessEnvelope } from "@/types/api";
 import type { AuthTokens, LoginRequest, RegisterRequest } from "@/types/auth";
 
@@ -43,5 +43,3 @@ export async function logout(): Promise<void> {
     clearTokens();
   }
 }
-
-export { saveTokens };
