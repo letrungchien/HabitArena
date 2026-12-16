@@ -1,8 +1,7 @@
 import { api, toApiError } from "@/lib/api";
+import { clearTokens, getRefreshToken, saveTokens } from "@/lib/token-storage";
 import type { SuccessEnvelope } from "@/types/api";
 import type { AuthTokens, LoginRequest, RegisterRequest } from "@/types/auth";
-
-const TOKEN_STORAGE_KEY = "habitarena.auth";
 
 /** POST /auth/register — đăng ký và nhận luôn cặp token (201). */
 export async function register(payload: RegisterRequest): Promise<AuthTokens> {
@@ -31,18 +30,18 @@ export async function login(payload: LoginRequest): Promise<AuthTokens> {
 }
 
 /**
- * Lưu tạm token phía trình duyệt. `remember = true` lưu vào localStorage (giữ sau khi
- * đóng trình duyệt), `false` lưu vào sessionStorage (mất khi đóng tab).
- * Sẽ thay bằng cơ chế lưu/refresh token chính thức khi có auth-service thật.
+ * POST /auth/logout — thu hồi refresh token phía server rồi xoá token phía trình duyệt.
+ * Dù server lỗi vẫn xoá token cục bộ để người dùng chắc chắn đăng xuất.
  */
-export function saveTokens(tokens: AuthTokens, remember = true): void {
-  if (typeof window === "undefined") return;
-  const value = JSON.stringify(tokens);
-  if (remember) {
-    window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-    window.localStorage.setItem(TOKEN_STORAGE_KEY, value);
-  } else {
-    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, value);
+export async function logout(): Promise<void> {
+  const refreshToken = getRefreshToken();
+  try {
+    if (refreshToken) await api.post("/auth/logout", { refreshToken });
+  } catch {
+    // bỏ qua: phía client vẫn đăng xuất
+  } finally {
+    clearTokens();
   }
 }
+
+export { saveTokens };

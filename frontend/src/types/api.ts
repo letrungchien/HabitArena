@@ -1,7 +1,7 @@
 // Kiểu dữ liệu chung theo API contract (T006 / openapi.yaml)
 
 export interface ApiMeta {
-  timestamp?: string;
+  timestampUtc?: string;
   correlationId?: string;
   [key: string]: unknown;
 }
