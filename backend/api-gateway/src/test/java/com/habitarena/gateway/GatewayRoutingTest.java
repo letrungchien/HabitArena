@@ -31,9 +31,10 @@ class GatewayRoutingTest {
 
     @Test
     void internalApisAreBlockedFromOutside() {
-        // Bị Spring Security chặn trước khi tới bước định tuyến (401 vì không có đăng nhập hợp lệ)
+        // Bị chặn trước bước định tuyến, kể cả khi có token hợp lệ
         client.get().uri("/internal/users/summaries?ids=1").exchange().expectStatus().isUnauthorized();
-        client.get().uri("/api/v1/internal/habits/1").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/api/v1/internal/habits/1").header("Authorization", "Bearer " + JwtTestTokens.valid())
+                .exchange().expectStatus().isForbidden();
     }
 
     @Test
@@ -41,6 +42,7 @@ class GatewayRoutingTest {
         // auth-service không chạy trong test → Gateway đã định tuyến nhưng không kết nối được (5xx),
         // khác với 404 của đường dẫn không có route.
         client.post().uri("/api/v1/auth/login").exchange().expectStatus().is5xxServerError();
-        client.get().uri("/api/v1/unknown").exchange().expectStatus().isNotFound();
+        client.get().uri("/api/v1/unknown").header("Authorization", "Bearer " + JwtTestTokens.valid())
+                .exchange().expectStatus().isNotFound();
     }
 }

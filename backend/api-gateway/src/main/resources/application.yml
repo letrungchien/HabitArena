@@ -41,6 +41,10 @@ spring:
                 - Path=/ws/**
 
 habitarena:
+  jwt:
+    # Cùng khoá với auth-service; Gateway chỉ kiểm tra token, không cấp token
+    secret: ${JWT_SECRET:}
+    issuer: habitarena
   cors:
     # Các origin frontend được phép gọi API, cách nhau bởi dấu phẩy
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}

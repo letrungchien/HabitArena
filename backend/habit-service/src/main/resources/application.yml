@@ -36,6 +36,12 @@ spring:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 
 habitarena:
+  jwt:
+    # Khoá HS256 dùng chung với Gateway và các service, tối thiểu 32 ký tự
+    secret: ${JWT_SECRET:}
+    issuer: habitarena
+    access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION_MS:900000}
+    refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION_MS:604800000}
   internal:
     # Secret dùng chung cho API nội bộ /internal/** (header X-Internal-Token)
     token: ${INTERNAL_API_TOKEN:}

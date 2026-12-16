@@ -14,3 +14,7 @@ management:
       group:
         readiness:
           include: readinessState
+
+habitarena:
+  jwt:
+    secret: test-secret-key-for-unit-tests-only-0123456789

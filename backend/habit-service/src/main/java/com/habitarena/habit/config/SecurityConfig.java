@@ -1,22 +1,27 @@
 package com.habitarena.habit.config;
 
+import com.habitarena.habit.security.JwtAuthenticationFilter;
+import com.habitarena.habit.security.JwtVerifier;
+import com.habitarena.habit.security.RestAuthenticationEntryPoint;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpStatus;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * Cấu hình bảo mật nền tảng cho habit-service.
- * <p>
- * Service không giữ session (stateless, xác thực bằng JWT), nên tắt CSRF, form login
- * và HTTP Basic. Health check và info được mở để Docker/Gateway kiểm tra tình trạng.
- * Bộ lọc JWT (package security) sẽ được thêm khi làm API thật; trước đó mọi API đều trả 401.
+ * Cấu hình bảo mật của habit-service (lớp kiểm tra thứ hai sau Gateway, T003 mục 9.1):
+ * - Stateless: không session, không CSRF/form login/HTTP Basic; xác thực bằng JWT Bearer.
+ * - Health/info và API nội bộ (/internal/**, bảo vệ bằng X-Internal-Token) không cần JWT.
+ * - Mọi API còn lại cần JWT hợp lệ; phân quyền chi tiết dùng @PreAuthorize("hasRole('...')").
  */
 @Configuration
+@EnableMethodSecurity
+@EnableConfigurationProperties(JwtProperties.class)
 public class SecurityConfig {
 
     static final String[] PUBLIC_ENDPOINTS = {
@@ -28,7 +33,8 @@ public class SecurityConfig {
     };
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtVerifier jwtVerifier,
+                                            RestAuthenticationEntryPoint restEntryPoint) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -37,9 +43,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         .anyRequest().authenticated())
-                // Chưa đăng nhập → 401 thay vì 403 mặc định
-                .exceptionHandling(e -> e.authenticationEntryPoint(
-                        new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                .addFilterBefore(new JwtAuthenticationFilter(jwtVerifier), UsernamePasswordAuthenticationFilter.class)
+                .exceptionHandling(e -> e
+                        .authenticationEntryPoint(restEntryPoint)
+                        .accessDeniedHandler(restEntryPoint))
                 .build();
     }
 }
