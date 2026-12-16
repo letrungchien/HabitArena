@@ -16,6 +16,29 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # Định tuyến theo nhóm đường dẫn (T003 mục 3.2). Giữ nguyên đường dẫn /api/v1/...
+          # khi chuyển tiếp; các service tự khai báo controller với tiền tố /api/v1.
+          routes:
+            - id: auth-service
+              uri: ${AUTH_SERVICE_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/auth/**,/api/v1/profile/**,/api/v1/admin/users/**
+            - id: habit-service
+              uri: ${HABIT_SERVICE_URI:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/categories/**,/api/v1/admin/categories/**,/api/v1/habits/**,/api/v1/sessions/**,/api/v1/ai-coach/**
+            - id: challenge-service
+              uri: ${CHALLENGE_SERVICE_URI:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/challenges/**,/api/v1/admin/challenges/**,/api/v1/notifications/**
+            - id: challenge-service-websocket
+              uri: ${CHALLENGE_SERVICE_URI:http://localhost:8083}
+              predicates:
+                - Path=/ws/**
 
 habitarena:
   cors:

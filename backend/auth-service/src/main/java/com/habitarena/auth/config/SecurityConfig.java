@@ -22,7 +22,9 @@ public class SecurityConfig {
     static final String[] PUBLIC_ENDPOINTS = {
             "/actuator/health",
             "/actuator/health/**",
-            "/actuator/info"
+            "/actuator/info",
+            // API nội bộ không dùng JWT mà dùng X-Internal-Token, xem InternalTokenFilter
+            "/internal/**"
     };
 
     @Bean

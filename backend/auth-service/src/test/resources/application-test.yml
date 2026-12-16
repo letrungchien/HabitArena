@@ -14,3 +14,7 @@ management:
       group:
         readiness:
           include: readinessState
+
+habitarena:
+  internal:
+    token: test-internal-token

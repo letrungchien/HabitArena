@@ -19,3 +19,9 @@ management:
 logging:
   level:
     com.habitarena: INFO
+
+habitarena:
+  internal:
+    services:
+      auth: ${AUTH_SERVICE_URL:http://auth-service:8081}
+      habit: ${HABIT_SERVICE_URL:http://habit-service:8082}
