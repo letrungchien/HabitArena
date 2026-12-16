@@ -105,7 +105,7 @@ services:
       redis:
         condition: service_healthy
       auth-service:
-        condition: service_started
+        condition: service_healthy
       habit-service:
         condition: service_started
       challenge-service:
@@ -123,6 +123,7 @@ services:
     ports:
       - "${AUTH_SERVICE_PORT:-8081}:8081"
     environment:
+      SPRING_PROFILES_ACTIVE: docker
       AUTH_SERVICE_PORT: 8081
       AUTH_DB_HOST: mysql
       AUTH_DB_PORT: 3306
