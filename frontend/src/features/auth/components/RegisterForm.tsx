@@ -1,0 +1,292 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { PasswordField, TextField } from "@/components/ui/TextField";
+import { ApiError } from "@/lib/api";
+import { register, saveTokens } from "@/services/auth.service";
+import {
+  passwordStrength,
+  validateRegisterField,
+  validateRegisterForm,
+  type RegisterErrors,
+  type RegisterField,
+  type RegisterFormValues,
+} from "@/features/auth/validation";
+
+const DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh";
+
+const initialValues: RegisterFormValues = {
+  displayName: "",
+  email: "",
+  password: "",
+  confirmPassword: "",
+  acceptTerms: false,
+};
+
+const strengthLabels = ["", "Yếu", "Trung bình", "Khá", "Mạnh"];
+const strengthColors = ["bg-slate-200", "bg-danger", "bg-streak", "bg-amber-400", "bg-success"];
+
+/** Một số trình duyệt trả tên cũ của múi giờ; đổi về tên chuẩn trong IANA tz database. */
+const TIMEZONE_ALIASES: Record<string, string> = {
+  "Asia/Saigon": "Asia/Ho_Chi_Minh",
+};
+
+function detectTimezone(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!tz) return DEFAULT_TIMEZONE;
+    return TIMEZONE_ALIASES[tz] ?? tz;
+  } catch {
+    return DEFAULT_TIMEZONE;
+  }
+}
+
+/** Trường lỗi do server trả về (details[].field) có thể khớp với ô nào trên form */
+const serverFieldMap: Record<string, RegisterField> = {
+  displayName: "displayName",
+  email: "email",
+  password: "password",
+};
+
+export function RegisterForm() {
+  const router = useRouter();
+  const [values, setValues] = useState<RegisterFormValues>(initialValues);
+  const [errors, setErrors] = useState<RegisterErrors>({});
+  const [touched, setTouched] = useState<Partial<Record<RegisterField, boolean>>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE);
+
+  useEffect(() => {
+    setTimezone(detectTimezone());
+  }, []);
+
+  function updateField(field: RegisterField, value: string | boolean) {
+    const next = { ...values, [field]: value };
+    setValues(next);
+    setFormError(null);
+    // Kiểm tra lại ngay những ô đã chạm (và ô xác nhận khi đổi mật khẩu)
+    setErrors((prev) => {
+      const updated = { ...prev };
+      if (touched[field] || prev[field]) updated[field] = validateRegisterField(field, next);
+      if (field === "password" && (touched.confirmPassword || prev.confirmPassword)) {
+        updated.confirmPassword = validateRegisterField("confirmPassword", next);
+      }
+      return updated;
+    });
+  }
+
+  const handleChange = (field: RegisterField) => (e: ChangeEvent<HTMLInputElement>) =>
+    updateField(field, e.target.type === "checkbox" ? e.target.checked : e.target.value);
+
+  const handleBlur = (field: RegisterField) => () => {
+    setTouched((t) => ({ ...t, [field]: true }));
+    setErrors((prev) => ({ ...prev, [field]: validateRegisterField(field, values) }));
+  };
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (submitting) return;
+
+    const clientErrors = validateRegisterForm(values);
+    setErrors(clientErrors);
+    setTouched({ displayName: true, email: true, password: true, confirmPassword: true, acceptTerms: true });
+    const firstInvalid = (Object.keys(clientErrors) as RegisterField[])[0];
+    if (firstInvalid) {
+      document.getElementById(`register-${firstInvalid}`)?.focus();
+      return;
+    }
+
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      const tokens = await register({
+        displayName: values.displayName.trim(),
+        email: values.email.trim(),
+        password: values.password,
+        timezoneIana: timezone,
+      });
+      saveTokens(tokens);
+      router.push("/today");
+    } catch (err) {
+      const apiErr = err instanceof ApiError ? err : null;
+      if (apiErr?.code === "EMAIL_ALREADY_EXISTS") {
+        setErrors((prev) => ({
+          ...prev,
+          email: "Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.",
+        }));
+        document.getElementById("register-email")?.focus();
+      } else if (apiErr?.code === "VALIDATION_ERROR" && apiErr.details.length > 0) {
+        const fieldErrors: RegisterErrors = {};
+        const leftovers: string[] = [];
+        for (const d of apiErr.details) {
+          const f = d.field ? serverFieldMap[d.field] : undefined;
+          if (f) fieldErrors[f] = d.message;
+          else leftovers.push(d.message);
+        }
+        setErrors((prev) => ({ ...prev, ...fieldErrors }));
+        if (leftovers.length > 0 || Object.keys(fieldErrors).length === 0) {
+          setFormError(leftovers.join(" ") || apiErr.message);
+        }
+      } else {
+        setFormError(apiErr?.message ?? "Đã có lỗi xảy ra. Vui lòng thử lại.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const strength = passwordStrength(values.password);
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      {formError && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-[12px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden="true">
+            <path
+              fillRule="evenodd"
+              d="M8.5 2.9a1.7 1.7 0 0 1 3 0l6.3 11.4A1.7 1.7 0 0 1 16.3 17H3.7a1.7 1.7 0 0 1-1.5-2.6L8.5 2.9ZM10 7a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 7Zm0 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
+              clipRule="evenodd"
+            />
+          </svg>
+          <span>{formError}</span>
+        </div>
+      )}
+
+      <TextField
+        id="register-displayName"
+        label="Họ và tên"
+        placeholder="Nguyễn Văn A"
+        autoComplete="name"
+        maxLength={100}
+        value={values.displayName}
+        onChange={handleChange("displayName")}
+        onBlur={handleBlur("displayName")}
+        error={errors.displayName}
+        disabled={submitting}
+      />
+
+      <TextField
+        id="register-email"
+        label="Email"
+        type="email"
+        inputMode="email"
+        placeholder="chien@habitarena.vn"
+        autoComplete="email"
+        maxLength={150}
+        value={values.email}
+        onChange={handleChange("email")}
+        onBlur={handleBlur("email")}
+        error={errors.email}
+        disabled={submitting}
+      />
+
+      <div className="space-y-2">
+        <PasswordField
+          id="register-password"
+          label="Mật khẩu"
+          placeholder="Tối thiểu 8 ký tự"
+          autoComplete="new-password"
+          maxLength={72}
+          value={values.password}
+          onChange={handleChange("password")}
+          onBlur={handleBlur("password")}
+          error={errors.password}
+          hint={!values.password ? "8–72 ký tự, gồm cả chữ cái và chữ số." : undefined}
+          disabled={submitting}
+        />
+        {values.password && (
+          <div className="flex items-center gap-3" aria-live="polite">
+            <div className="grid flex-1 grid-cols-4 gap-1.5">
+              {[1, 2, 3, 4].map((i) => (
+                <span
+                  key={i}
+                  className={`h-1.5 rounded-full transition-colors ${
+                    i <= strength ? strengthColors[strength] : "bg-slate-200"
+                  }`}
+                />
+              ))}
+            </div>
+            <span className="w-20 text-right text-xs font-medium text-slate-500">
+              {strengthLabels[strength]}
+            </span>
+          </div>
+        )}
+      </div>
+
+      <PasswordField
+        id="register-confirmPassword"
+        label="Xác nhận mật khẩu"
+        placeholder="Nhập lại mật khẩu"
+        autoComplete="new-password"
+        maxLength={72}
+        value={values.confirmPassword}
+        onChange={handleChange("confirmPassword")}
+        onBlur={handleBlur("confirmPassword")}
+        error={errors.confirmPassword}
+        disabled={submitting}
+      />
+
+      <div className="space-y-1.5">
+        <label className="flex cursor-pointer items-start gap-3 text-[15px] leading-relaxed text-slate-700">
+          <input
+            id="register-acceptTerms"
+            type="checkbox"
+            checked={values.acceptTerms}
+            onChange={handleChange("acceptTerms")}
+            disabled={submitting}
+            aria-invalid={errors.acceptTerms ? true : undefined}
+            aria-describedby={errors.acceptTerms ? "register-acceptTerms-error" : undefined}
+            className="mt-1 size-5 shrink-0 cursor-pointer rounded-md border-slate-300 accent-primary-600"
+          />
+          <span>
+            Tôi đồng ý với{" "}
+            <Link href="/terms" className="font-semibold text-primary-600 hover:underline">
+              Điều khoản sử dụng
+            </Link>{" "}
+            &amp;{" "}
+            <Link href="/privacy" className="font-semibold text-primary-600 hover:underline">
+              Chính sách bảo mật
+            </Link>
+          </span>
+        </label>
+        {errors.acceptTerms && (
+          <p id="register-acceptTerms-error" role="alert" className="pl-8 text-sm text-danger">
+            {errors.acceptTerms}
+          </p>
+        )}
+      </div>
+
+      <button
+        type="submit"
+        disabled={submitting}
+        className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-primary-600 px-4 py-3.5 text-base font-semibold text-white shadow-lg shadow-primary-600/25 transition hover:bg-primary-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 active:scale-[0.99] disabled:cursor-wait disabled:opacity-80"
+      >
+        {submitting && (
+          <svg className="size-5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.3" strokeWidth="3" />
+            <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+          </svg>
+        )}
+        {submitting ? "Đang tạo tài khoản..." : "Đăng ký"}
+      </button>
+
+      <p className="text-center text-xs text-slate-500">
+        Múi giờ của bạn: <span className="font-medium text-slate-700">{timezone}</span>{" "}
+        (có thể đổi trong Hồ sơ)
+      </p>
+
+      <p className="text-center text-[15px] text-slate-600">
+        Đã có tài khoản?{" "}
+        <Link href="/login" className="font-semibold text-primary-600 hover:underline">
+          Đăng nhập ngay
+        </Link>
+      </p>
+    </form>
+  );
+}
