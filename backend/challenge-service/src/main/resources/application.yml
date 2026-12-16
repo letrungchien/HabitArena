@@ -1,9 +1,19 @@
+# ============================================================================
+# challenge-service — cấu hình chung cho mọi môi trường
+# Profile:
+#   dev    (mặc định) chạy trên máy, đọc file .env ở gốc repo, kết nối localhost
+#   docker chạy trong docker compose, kết nối theo tên service (mysql, redis...)
+# Chọn profile: SPRING_PROFILES_ACTIVE=docker (Dockerfile đã đặt sẵn)
+# ============================================================================
 server:
   port: ${CHALLENGE_SERVICE_PORT:8083}
+  shutdown: graceful
 
 spring:
   application:
     name: challenge-service
+  profiles:
+    default: dev
   datasource:
     url: jdbc:mysql://${CHALLENGE_DB_HOST:localhost}:${CHALLENGE_DB_PORT:3306}/${CHALLENGE_DB_NAME:challenge_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
     username: ${CHALLENGE_DB_USERNAME:}
@@ -13,6 +23,10 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -21,9 +35,32 @@ spring:
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 
+# ---------------------------------------------------------------------------
+# Health check (Spring Boot Actuator)
+#   GET /actuator/health            → trạng thái tổng (gồm MySQL, Redis)
+#   GET /actuator/health/liveness   → tiến trình còn sống
+#   GET /actuator/health/readiness  → sẵn sàng nhận request (đã kết nối DB, Redis)
+#   GET /actuator/info              → tên, phiên bản service
+# ---------------------------------------------------------------------------
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          include: readinessState,db,redis
+  info:
+    env:
+      enabled: true
 
+info:
+  app:
+    name: ${spring.application.name}
+    description: HabitArena Challenge Service - thử thách, XP, bảng xếp hạng, thông báo
+    version: '@project.version@'

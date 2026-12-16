@@ -93,7 +93,9 @@ services:
     ports:
       - "${API_GATEWAY_PORT:-8080}:8080"
     environment:
+      SPRING_PROFILES_ACTIVE: docker
       API_GATEWAY_PORT: 8080
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD}
@@ -109,7 +111,7 @@ services:
       habit-service:
         condition: service_healthy
       challenge-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - habitarena-net
 
@@ -191,6 +193,7 @@ services:
     ports:
       - "${CHALLENGE_SERVICE_PORT:-8083}:8083"
     environment:
+      SPRING_PROFILES_ACTIVE: docker
       CHALLENGE_SERVICE_PORT: 8083
       CHALLENGE_DB_HOST: mysql
       CHALLENGE_DB_PORT: 3306

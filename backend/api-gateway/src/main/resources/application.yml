@@ -1,18 +1,46 @@
+# ============================================================================
+# api-gateway — cổng vào duy nhất của hệ thống (Spring Cloud Gateway, WebFlux)
+# Profile: dev (mặc định, chạy trên máy) | docker (chạy trong docker compose)
+# ============================================================================
 server:
   port: ${API_GATEWAY_PORT:8080}
+  shutdown: graceful
 
 spring:
   application:
     name: api-gateway
+  profiles:
+    default: dev
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
 
+habitarena:
+  cors:
+    # Các origin frontend được phép gọi API, cách nhau bởi dấu phẩy
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          include: readinessState,redis
+  info:
+    env:
+      enabled: true
 
+info:
+  app:
+    name: ${spring.application.name}
+    description: HabitArena API Gateway - định tuyến, CORS, kiểm tra JWT ở biên
+    version: '@project.version@'
