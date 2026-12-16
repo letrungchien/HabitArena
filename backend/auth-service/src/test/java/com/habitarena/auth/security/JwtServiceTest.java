@@ -25,13 +25,13 @@ class JwtServiceTest {
     @Test
     void createdTokenCanBeVerified() {
         JwtService jwtService = new JwtService(props, Clock.systemUTC());
-        String token = jwtService.createAccessToken(user(101L, RoleName.CHALLENGE_HOST));
+        String token = jwtService.createAccessToken(user(101L, RoleName.SYSTEM_ADMIN));
 
         AuthenticatedUser parsed = new JwtVerifier(props).verify(token);
 
         assertThat(parsed.userId()).isEqualTo(101L);
         assertThat(parsed.email()).isEqualTo("chien@habitarena.vn");
-        assertThat(parsed.role()).isEqualTo("CHALLENGE_HOST");
+        assertThat(parsed.role()).isEqualTo("SYSTEM_ADMIN");
         assertThat(jwtService.accessTokenExpiresInSeconds()).isEqualTo(900);
     }
 

@@ -41,10 +41,10 @@ class AuthSchemaMigrationTest {
     private RefreshTokenRepository refreshTokenRepository;
 
     @Test
-    void seedsThreeRoles() {
+    void hasOnlyTwoSystemRoles() {
         assertThat(roleRepository.findAll())
                 .extracting(r -> r.getName())
-                .containsExactlyInAnyOrder(RoleName.MEMBER, RoleName.CHALLENGE_HOST, RoleName.SYSTEM_ADMIN);
+                .containsExactlyInAnyOrder(RoleName.MEMBER, RoleName.SYSTEM_ADMIN);
     }
 
     @Test

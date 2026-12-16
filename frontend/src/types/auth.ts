@@ -1,6 +1,6 @@
 // Kiểu dữ liệu nhóm Auth theo openapi.yaml (RegisterRequest, LoginRequest, AuthTokens, UserSummary)
 
-export type RoleName = "MEMBER" | "CHALLENGE_HOST" | "SYSTEM_ADMIN";
+export type RoleName = "MEMBER" | "SYSTEM_ADMIN";
 
 export interface RegisterRequest {
   email: string;
