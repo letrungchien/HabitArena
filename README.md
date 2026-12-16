@@ -136,3 +136,23 @@ INFO [9f2a1c3d-5b7e-4f10-8a2b-1c2d3e4f5a6b] ...
 
 Xem toàn bộ log của một request: `docker compose logs -f | grep <correlationId>`.
 
+
+## 7. Phân quyền
+
+**Vai trò tài khoản** chỉ có 2 giá trị (ADR-0002): `MEMBER` (mọi người dùng) và `SYSTEM_ADMIN` (quản trị hệ thống).
+
+- `/api/v1/admin/**` chỉ dành cho `SYSTEM_ADMIN`. Kiểm tra 2 lớp: Gateway và từng service. `MEMBER` nhận `403 FORBIDDEN`.
+- Quyền trên dữ liệu (chủ thói quen, host thử thách) là quyền sở hữu, kiểm tra trong service bằng `AccessGuard`
+  (`requireOwner`, `requireHost`). Người không phải chủ nhận `403 NOT_RESOURCE_OWNER`. Admin cũng không sửa dữ liệu
+  cá nhân của người khác qua API thành viên.
+- Đổi vai trò có hiệu lực ở lần làm mới token kế tiếp (access token cũ sống tối đa 15 phút).
+
+**Tạo quản trị viên đầu tiên** (chỉ làm một lần, sau đó dùng `PATCH /api/v1/admin/users/{userId}/role`):
+
+```bash
+# Đăng ký tài khoản bình thường trên web trước, rồi nâng quyền trong MySQL
+docker compose exec mysql mysql -u root -p auth_db -e \
+  "UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'SYSTEM_ADMIN') WHERE email = 'email-cua-ban@example.com';"
+```
+
+Đăng xuất và đăng nhập lại để nhận token có vai trò `SYSTEM_ADMIN`.

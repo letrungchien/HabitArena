@@ -8,6 +8,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.habitarena.auth.service.AdminUserService;
 import com.habitarena.auth.service.AuthService;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -26,9 +27,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class JwtSecurityTest {
 
-    /** Profile test không có database: thay AuthService (cần repository JPA) bằng mock. */
+    /** Profile test không có database: thay các service cần repository JPA bằng mock. */
     @MockitoBean
     private AuthService authService;
+    @MockitoBean
+    private AdminUserService adminUserService;
 
     private static final String SECRET = "test-secret-key-for-unit-tests-only-0123456789";
     private static final String PROTECTED = "/api/v1/anything";

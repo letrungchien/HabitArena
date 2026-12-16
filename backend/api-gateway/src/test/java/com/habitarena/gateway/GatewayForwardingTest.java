@@ -81,7 +81,6 @@ class GatewayForwardingTest {
     void eachPathGroupGoesToItsOwnService() {
         Map<String, String> expected = Map.of(
                 "/api/v1/profile/me", "auth-service",
-                "/api/v1/admin/users", "auth-service",
                 "/api/v1/habits", "habit-service",
                 "/api/v1/categories", "habit-service",
                 "/api/v1/sessions/5", "habit-service",
@@ -91,6 +90,20 @@ class GatewayForwardingTest {
 
         expected.forEach((path, service) -> client.get().uri(path)
                 .header("Authorization", "Bearer " + JwtTestTokens.valid())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class).isEqualTo(service));
+    }
+
+    @Test
+    void adminPathsAreForwardedForSystemAdmin() {
+        Map<String, String> expected = Map.of(
+                "/api/v1/admin/users", "auth-service",
+                "/api/v1/admin/categories", "habit-service",
+                "/api/v1/admin/challenges/7/leaderboard/reconcile", "challenge-service");
+
+        expected.forEach((path, service) -> client.get().uri(path)
+                .header("Authorization", "Bearer " + JwtTestTokens.admin())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).isEqualTo(service));
@@ -129,6 +142,9 @@ class GatewayForwardingTest {
         client.get().uri("/api/v1/habits").exchange().expectStatus().isUnauthorized();
         client.get().uri("/api/v1/habits").header("Authorization", "Bearer " + JwtTestTokens.expired())
                 .exchange().expectStatus().isUnauthorized();
+        // MEMBER gọi API quản trị bị chặn ngay ở Gateway
+        client.get().uri("/api/v1/admin/categories").header("Authorization", "Bearer " + JwtTestTokens.valid())
+                .exchange().expectStatus().isForbidden();
 
         assertThat(HABIT.received).isEmpty();
     }

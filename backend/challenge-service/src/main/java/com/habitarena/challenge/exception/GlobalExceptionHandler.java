@@ -9,9 +9,13 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.client.ResourceAccessException;
 
@@ -49,6 +53,42 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponse> handleDownstreamUnavailable(ResourceAccessException ex, HttpServletRequest request) {
         log.warn("Downstream call failed on {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
         return build(ErrorCode.SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE.getDefaultMessage(), List.of(), request);
+    }
+
+    /** Tham số query/path sai ràng buộc, ví dụ size=500 hoặc page=-1. */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    ResponseEntity<ErrorResponse> handleParameterValidation(HandlerMethodValidationException ex,
+                                                            HttpServletRequest request) {
+        List<ErrorDetail> details = ex.getParameterValidationResults().stream()
+                .flatMap(result -> result.getResolvableErrors().stream()
+                        .map(error -> new ErrorDetail(result.getMethodParameter().getParameterName(),
+                                error.getDefaultMessage())))
+                .toList();
+        return build(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(), details, request);
+    }
+
+    /** Tham số sai kiểu, ví dụ role=ADMIN (không có trong enum) hoặc userId=abc. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
+                                                     HttpServletRequest request) {
+        return build(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(),
+                List.of(new ErrorDetail(ex.getName(), "giá trị không hợp lệ")), request);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    ResponseEntity<ErrorResponse> handleMissingParameter(MissingServletRequestParameterException ex,
+                                                         HttpServletRequest request) {
+        return build(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(),
+                List.of(new ErrorDetail(ex.getParameterName(), "không được để trống")), request);
+    }
+
+    /**
+     * @PreAuthorize từ chối (đã đăng nhập nhưng không đủ quyền) → 403 FORBIDDEN.
+     * Phải bắt riêng, nếu không sẽ rơi vào handler Exception chung và thành 500.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        return build(ErrorCode.FORBIDDEN, ErrorCode.FORBIDDEN.getDefaultMessage(), List.of(), request);
     }
 
     /** Đường dẫn không tồn tại → 404 thay vì rơi vào lỗi 500 chung. */

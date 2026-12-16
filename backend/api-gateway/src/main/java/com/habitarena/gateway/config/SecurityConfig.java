@@ -22,6 +22,7 @@ import reactor.core.publisher.Mono;
  * Bảo mật ở Gateway:
  * - Stateless, tắt CSRF/basic/form; bật CORS theo {@link CorsConfig}.
  * - Công khai: health/info, đăng ký/đăng nhập/refresh, /ws (WebSocket xác thực khi CONNECT).
+ * - /api/v1/admin/** chỉ SYSTEM_ADMIN (MEMBER nhận 403 FORBIDDEN ngay tại biên, T019).
  * - /api/v1/** còn lại cần JWT hợp lệ (kiểm tra chữ ký, hạn, issuer).
  * - Chặn tuyệt đối API nội bộ /internal/** từ bên ngoài.
  */
@@ -65,6 +66,7 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
                         .pathMatchers("/ws/**").permitAll()
+                        .pathMatchers("/api/v1/admin/**").hasRole("SYSTEM_ADMIN")
                         .anyExchange().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((exchange, ex) -> errorWriter.write(exchange,

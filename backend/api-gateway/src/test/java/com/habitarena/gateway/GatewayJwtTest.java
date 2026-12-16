@@ -46,6 +46,33 @@ class GatewayJwtTest {
     }
 
     @Test
+    void memberCannotCallAdminApis() {
+        for (String path : new String[] {"/api/v1/admin/users", "/api/v1/admin/categories",
+                "/api/v1/admin/challenges/1/leaderboard/reconcile"}) {
+            client.get().uri(path).header("Authorization", "Bearer " + JwtTestTokens.valid())
+                    .exchange()
+                    .expectStatus().isForbidden()
+                    .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN")
+                    .jsonPath("$.meta.correlationId").isNotEmpty();
+        }
+    }
+
+    @Test
+    void adminApisWithoutTokenReturn401NotForbidden() {
+        client.get().uri("/api/v1/admin/users").exchange()
+                .expectStatus().isUnauthorized()
+                .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
+    }
+
+    @Test
+    void systemAdminPassesAdminCheck() {
+        // auth-service không chạy trong test → đã qua phân quyền và được định tuyến (5xx), không phải 403
+        client.get().uri("/api/v1/admin/users").header("Authorization", "Bearer " + JwtTestTokens.admin())
+                .exchange()
+                .expectStatus().is5xxServerError();
+    }
+
+    @Test
     void publicAuthEndpointsNeedNoToken() {
         client.post().uri("/api/v1/auth/register").exchange().expectStatus().is5xxServerError();
         client.post().uri("/api/v1/auth/refresh").exchange().expectStatus().is5xxServerError();

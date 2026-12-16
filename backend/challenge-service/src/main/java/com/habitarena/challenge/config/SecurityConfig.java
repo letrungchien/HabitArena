@@ -17,7 +17,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  * Cấu hình bảo mật của challenge-service (lớp kiểm tra thứ hai sau Gateway, T003 mục 9.1):
  * - Stateless: không session, không CSRF/form login/HTTP Basic; xác thực bằng JWT Bearer.
  * - Health/info không cần JWT. WebSocket /ws xác thực JWT khi CONNECT (làm ở task realtime).
- * - Mọi API còn lại cần JWT hợp lệ; phân quyền chi tiết dùng @PreAuthorize("hasRole('...')").
+ * - /api/v1/admin/** chỉ dành cho SYSTEM_ADMIN (MEMBER nhận 403 FORBIDDEN).
+ * - Mọi API còn lại cần JWT hợp lệ. Quyền trên từng tài nguyên (chủ thói quen, host thử thách)
+ *   kiểm tra trong service bằng {@link com.habitarena.challenge.security.AccessGuard}.
  */
 @Configuration
 @EnableMethodSecurity
@@ -30,6 +32,9 @@ public class SecurityConfig {
             "/actuator/info"
     };
 
+    static final String ADMIN_ENDPOINTS = "/api/v1/admin/**";
+    static final String SYSTEM_ADMIN = "SYSTEM_ADMIN";
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtVerifier jwtVerifier,
                                             RestAuthenticationEntryPoint restEntryPoint) throws Exception {
@@ -40,6 +45,7 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        .requestMatchers(ADMIN_ENDPOINTS).hasRole(SYSTEM_ADMIN)
                         .anyRequest().authenticated())
                 .addFilterBefore(new JwtAuthenticationFilter(jwtVerifier), UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(e -> e
