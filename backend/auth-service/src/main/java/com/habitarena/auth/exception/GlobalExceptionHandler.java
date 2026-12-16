@@ -7,9 +7,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -83,6 +86,22 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.FORBIDDEN, ErrorCode.FORBIDDEN.getDefaultMessage(), List.of(), request);
     }
 
+    /** Gửi body không phải JSON (ví dụ text/plain, form) → 415 thay vì 500. */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    ResponseEntity<ErrorResponse> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex,
+                                                             HttpServletRequest request) {
+        return build(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.VALIDATION_ERROR,
+                "Dữ liệu phải gửi dạng JSON (Content-Type: application/json).", request);
+    }
+
+    /** Sai phương thức HTTP (ví dụ GET vào API chỉ nhận POST) → 405 thay vì 500. */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    ResponseEntity<ErrorResponse> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex,
+                                                           HttpServletRequest request) {
+        return build(HttpStatus.METHOD_NOT_ALLOWED, ErrorCode.VALIDATION_ERROR,
+                "Phương thức " + ex.getMethod() + " không được hỗ trợ cho đường dẫn này.", request);
+    }
+
     /** Đường dẫn không tồn tại → 404 thay vì rơi vào lỗi 500 chung. */
     @ExceptionHandler(NoResourceFoundException.class)
     ResponseEntity<ErrorResponse> handleNoResource(NoResourceFoundException ex, HttpServletRequest request) {
@@ -93,6 +112,12 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
         log.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), ex);
         return build(ErrorCode.INTERNAL_ERROR, ErrorCode.INTERNAL_ERROR.getDefaultMessage(), List.of(), request);
+    }
+
+    private ResponseEntity<ErrorResponse> build(HttpStatus status, ErrorCode code, String message,
+                                                HttpServletRequest request) {
+        String correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
+        return ResponseEntity.status(status).body(ErrorResponse.of(code.name(), message, List.of(), correlationId));
     }
 
     private ResponseEntity<ErrorResponse> build(ErrorCode code, String message, List<ErrorDetail> details,
