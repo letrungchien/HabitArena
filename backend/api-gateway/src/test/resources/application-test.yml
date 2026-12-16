@@ -16,3 +16,8 @@ management:
 habitarena:
   jwt:
     secret: test-secret-key-for-unit-tests-only-0123456789
+
+# Trỏ route tới cổng không có service nào, để test không phụ thuộc service đang chạy trên máy
+AUTH_SERVICE_URI: http://localhost:59991
+HABIT_SERVICE_URI: http://localhost:59992
+CHALLENGE_SERVICE_URI: http://localhost:59993

@@ -22,6 +22,9 @@ spring:
         webflux:
           # Định tuyến theo nhóm đường dẫn (T003 mục 3.2). Giữ nguyên đường dẫn /api/v1/...
           # khi chuyển tiếp; các service tự khai báo controller với tiền tố /api/v1.
+          # Service phía sau cũng trả X-Correlation-Id (cùng giá trị) → chỉ giữ một header
+          default-filters:
+            - DedupeResponseHeader=X-Correlation-Id, RETAIN_UNIQUE
           routes:
             - id: auth-service
               uri: ${AUTH_SERVICE_URI:http://localhost:8081}
