@@ -3,7 +3,20 @@
  * và cho tìm kiếm theo tên hoặc độ lệch giờ (ví dụ "tokyo", "GMT+9").
  */
 
+/**
+ * Múi giờ mặc định: giờ Hà Nội (GMT+7). IANA không có mã "Asia/Hanoi";
+ * cả Việt Nam dùng chung mã Asia/Ho_Chi_Minh, nên giá trị lưu ở server là mã này,
+ * còn giao diện hiện tên dễ hiểu "Hà Nội (Việt Nam)".
+ */
 export const DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh";
+
+/** Tên tiếng Việt hiển thị thay cho mã IANA, kèm từ khóa để tìm kiếm. */
+const DISPLAY_NAMES: Record<string, { label: string; keywords: string }> = {
+  "Asia/Ho_Chi_Minh": {
+    label: "Hà Nội (Việt Nam)",
+    keywords: "ha noi hanoi viet nam vietnam ho chi minh saigon sai gon",
+  },
+};
 
 /** Tên cũ một số trình duyệt còn dùng → tên chuẩn đang lưu ở server. */
 const TIMEZONE_ALIASES: Record<string, string> = {
@@ -96,6 +109,8 @@ export interface TimezoneOption {
 
 /** Tên dễ đọc: "America/Argentina/Buenos_Aires" → "America / Argentina / Buenos Aires". */
 export function prettyTimezone(tz: string): string {
+  const vi = DISPLAY_NAMES[tz];
+  if (vi) return vi.label;
   return tz.replaceAll("_", " ").split("/").join(" / ");
 }
 
@@ -119,10 +134,18 @@ export function listTimezones(): TimezoneOption[] {
         id,
         label,
         offset,
-        search: `${id} ${label} ${offset}`.toLowerCase().replaceAll("_", " "),
+        search: `${id} ${label} ${offset} ${DISPLAY_NAMES[id]?.keywords ?? ""}`
+          .toLowerCase()
+          .replaceAll("_", " "),
       };
     })
-    .sort((a, b) => offsetMinutes(a.offset) - offsetMinutes(b.offset) || a.id.localeCompare(b.id));
+    // Hà Nội luôn đứng đầu danh sách, các múi giờ khác xếp theo độ lệch giờ
+    .sort(
+      (a, b) =>
+        Number(b.id === DEFAULT_TIMEZONE) - Number(a.id === DEFAULT_TIMEZONE) ||
+        offsetMinutes(a.offset) - offsetMinutes(b.offset) ||
+        a.id.localeCompare(b.id),
+    );
   return cache;
 }
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import { PasswordField, TextField } from "@/components/ui/TextField";
 import { ApiError } from "@/lib/api";
 import { register } from "@/services/auth.service";
@@ -16,7 +16,7 @@ import {
   type RegisterField,
   type RegisterFormValues,
 } from "@/features/auth/validation";
-import { DEFAULT_TIMEZONE, detectBrowserTimezone } from "@/features/profile/timezones";
+import { DEFAULT_TIMEZONE, prettyTimezone } from "@/features/profile/timezones";
 
 const initialValues: RegisterFormValues = {
   displayName: "",
@@ -44,11 +44,8 @@ export function RegisterForm() {
   const [touched, setTouched] = useState<Partial<Record<RegisterField, boolean>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE);
-
-  useEffect(() => {
-    setTimezone(detectBrowserTimezone());
-  }, []);
+  // Tài khoản mới luôn dùng giờ Hà Nội; người dùng ở nơi khác đổi trong trang Hồ sơ
+  const timezone = DEFAULT_TIMEZONE;
 
   function updateField(field: RegisterField, value: string | boolean) {
     const next = { ...values, [field]: value };
@@ -264,7 +261,7 @@ export function RegisterForm() {
       </button>
 
       <p className="text-center text-xs text-slate-500">
-        Múi giờ của bạn: <span className="font-medium text-slate-700">{timezone}</span>{" "}
+        Múi giờ của bạn: <span className="font-medium text-slate-700">{prettyTimezone(timezone)} · GMT+7</span>{" "}
         (có thể đổi trong Hồ sơ)
       </p>
 
