@@ -4,13 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/features/auth/AuthProvider";
-
-function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "?";
-  const last = words[words.length - 1];
-  return (words.length > 1 ? words[0][0] + last[0] : last.slice(0, 2)).toUpperCase();
-}
+import { initialsOf } from "@/lib/initials";
 
 /** Avatar ở header: bấm để xem tên, email và đăng xuất. */
 export function UserMenu() {

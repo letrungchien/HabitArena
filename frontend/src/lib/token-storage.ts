@@ -91,6 +91,23 @@ export function saveTokens(tokens: AuthTokens, remember = true): void {
   notifyChanged();
 }
 
+/**
+ * Cập nhật thông tin người dùng đang lưu (ví dụ sau khi đổi tên hiển thị ở trang Hồ sơ)
+ * để header và menu tài khoản hiện ngay tên mới, không cần đăng nhập lại.
+ */
+export function updateStoredUser(changes: Partial<AuthTokens["user"]>): void {
+  if (!isBrowser()) return;
+  for (const storage of [window.localStorage, window.sessionStorage]) {
+    const session = readFrom(storage);
+    if (!session) continue;
+    storage.setItem(
+      TOKEN_STORAGE_KEY,
+      JSON.stringify({ ...session, user: { ...session.user, ...changes } }),
+    );
+  }
+  notifyChanged();
+}
+
 export function clearTokens(): void {
   if (!isBrowser()) return;
   window.localStorage.removeItem(TOKEN_STORAGE_KEY);

@@ -16,8 +16,7 @@ import {
   type RegisterField,
   type RegisterFormValues,
 } from "@/features/auth/validation";
-
-const DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh";
+import { DEFAULT_TIMEZONE, detectBrowserTimezone } from "@/features/profile/timezones";
 
 const initialValues: RegisterFormValues = {
   displayName: "",
@@ -29,21 +28,6 @@ const initialValues: RegisterFormValues = {
 
 const strengthLabels = ["", "Yếu", "Trung bình", "Khá", "Mạnh"];
 const strengthColors = ["bg-slate-200", "bg-danger", "bg-streak", "bg-amber-400", "bg-success"];
-
-/** Một số trình duyệt trả tên cũ của múi giờ; đổi về tên chuẩn trong IANA tz database. */
-const TIMEZONE_ALIASES: Record<string, string> = {
-  "Asia/Saigon": "Asia/Ho_Chi_Minh",
-};
-
-function detectTimezone(): string {
-  try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (!tz) return DEFAULT_TIMEZONE;
-    return TIMEZONE_ALIASES[tz] ?? tz;
-  } catch {
-    return DEFAULT_TIMEZONE;
-  }
-}
 
 /** Trường lỗi do server trả về (details[].field) có thể khớp với ô nào trên form */
 const serverFieldMap: Record<string, RegisterField> = {
@@ -63,7 +47,7 @@ export function RegisterForm() {
   const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE);
 
   useEffect(() => {
-    setTimezone(detectTimezone());
+    setTimezone(detectBrowserTimezone());
   }, []);
 
   function updateField(field: RegisterField, value: string | boolean) {
