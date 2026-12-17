@@ -109,3 +109,50 @@ npm run dev
 docker compose --profile app up -d --build
 ```
 
+---
+
+## 6. Cấu hình môi trường, secrets và log
+
+**Spring profile** (giống nhau ở cả 4 service backend):
+
+| Profile | Khi nào dùng | Đặc điểm |
+| --- | --- | --- |
+| `dev` (mặc định) | Chạy trên máy bằng IntelliJ hoặc `mvn spring-boot:run` | Tự đọc file `.env` ở gốc repo (ví dụ `AUTH_DB_PORT=3307`), kết nối `localhost`, log `DEBUG`, health hiện chi tiết |
+| `docker` | Chạy trong `docker compose --profile app` (Dockerfile đặt sẵn) | Kết nối hạ tầng theo tên service (`mysql`, `redis`, `kafka:29092`), log `INFO` |
+
+**Secrets:** chỉ commit `.env.example` với giá trị giả. Giá trị thật để trong `.env` (đã bị `.gitignore` chặn). Tạo secret ngẫu nhiên:
+
+```bash
+openssl rand -base64 48   # dùng cho JWT_SECRET và INTERNAL_API_TOKEN
+```
+
+**Health check:** `GET /actuator/health` (tổng), `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/info` trên từng service. Docker tự đánh dấu container `unhealthy` khi health không `UP`.
+
+**Log và correlationId:** mỗi request có mã `X-Correlation-Id` (frontend hoặc Gateway sinh), được chuyển tiếp qua các service và in trong mọi dòng log:
+
+```text
+INFO [9f2a1c3d-5b7e-4f10-8a2b-1c2d3e4f5a6b] ... 
+```
+
+Xem toàn bộ log của một request: `docker compose logs -f | grep <correlationId>`.
+
+
+## 7. Phân quyền
+
+**Vai trò tài khoản** chỉ có 2 giá trị (ADR-0002): `MEMBER` (mọi người dùng) và `SYSTEM_ADMIN` (quản trị hệ thống).
+
+- `/api/v1/admin/**` chỉ dành cho `SYSTEM_ADMIN`. Kiểm tra 2 lớp: Gateway và từng service. `MEMBER` nhận `403 FORBIDDEN`.
+- Quyền trên dữ liệu (chủ thói quen, host thử thách) là quyền sở hữu, kiểm tra trong service bằng `AccessGuard`
+  (`requireOwner`, `requireHost`). Người không phải chủ nhận `403 NOT_RESOURCE_OWNER`. Admin cũng không sửa dữ liệu
+  cá nhân của người khác qua API thành viên.
+- Đổi vai trò có hiệu lực ở lần làm mới token kế tiếp (access token cũ sống tối đa 15 phút).
+
+**Tạo quản trị viên đầu tiên** (chỉ làm một lần, sau đó dùng `PATCH /api/v1/admin/users/{userId}/role`):
+
+```bash
+# Đăng ký tài khoản bình thường trên web trước, rồi nâng quyền trong MySQL
+docker compose exec mysql mysql -u root -p auth_db -e \
+  "UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'SYSTEM_ADMIN') WHERE email = 'email-cua-ban@example.com';"
+```
+
+Đăng xuất và đăng nhập lại để nhận token có vai trò `SYSTEM_ADMIN`.
