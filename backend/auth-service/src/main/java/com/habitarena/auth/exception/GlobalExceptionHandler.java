@@ -3,6 +3,7 @@ package com.habitarena.auth.exception;
 import com.habitarena.auth.config.CorrelationIdFilter;
 import com.habitarena.auth.dto.response.ErrorResponse;
 import com.habitarena.auth.dto.response.ErrorResponse.ErrorDetail;
+import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +22,9 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Chuyển mọi exception thành ErrorResponse thống nhất (T003 mục 9.6),
@@ -45,8 +48,22 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(), details, request);
     }
 
+    /**
+     * JSON hỏng, hoặc một trường sai kiểu (ví dụ privacyLevel = "SECRET", reminderHour = "abc").
+     * Trường hợp sai kiểu thì chỉ rõ trường nào để UI hiện lỗi ngay dưới ô nhập.
+     */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ErrorResponse> handleUnreadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        if (ex.getCause() instanceof InvalidFormatException invalid && !invalid.getPath().isEmpty()) {
+            String field = invalid.getPath().get(invalid.getPath().size() - 1).getFieldName();
+            Class<?> type = invalid.getTargetType();
+            String message = type != null && type.isEnum()
+                    ? "chỉ nhận một trong các giá trị: " + Arrays.stream(type.getEnumConstants())
+                            .map(Object::toString).collect(Collectors.joining(", "))
+                    : "giá trị không đúng kiểu dữ liệu";
+            return build(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(),
+                    List.of(new ErrorDetail(field, message)), request);
+        }
         return build(ErrorCode.VALIDATION_ERROR, "Dữ liệu gửi lên không đúng định dạng JSON.", List.of(), request);
     }
 

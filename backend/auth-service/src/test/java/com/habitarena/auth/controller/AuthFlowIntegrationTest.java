@@ -155,9 +155,9 @@ class AuthFlowIntegrationTest {
         JsonNode tokens = body(register(uniqueEmail(), PASSWORD, "Chiến").andExpect(status().isCreated()));
         String access = tokens.at("/data/accessToken").asText();
 
-        // /profile/me làm ở task sau: có token hợp lệ thì qua bảo mật và nhận 404 thay vì 401
+        // Có token hợp lệ thì qua bảo mật và đọc được hồ sơ của chính mình (T022)
         mockMvc.perform(get("/api/v1/profile/me").header("Authorization", "Bearer " + access))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/profile/me")).andExpect(status().isUnauthorized());
     }
 

@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.habitarena.auth.service.AdminUserService;
+import com.habitarena.auth.service.ProfileService;
 import com.habitarena.auth.service.AuthService;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -24,6 +25,8 @@ class InternalTokenFilterTest {
     private AuthService authService;
     @MockitoBean
     private AdminUserService adminUserService;
+    @MockitoBean
+    private ProfileService profileService;
 
     @Autowired
     private MockMvc mockMvc;

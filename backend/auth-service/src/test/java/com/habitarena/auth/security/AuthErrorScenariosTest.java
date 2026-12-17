@@ -1,6 +1,7 @@
 package com.habitarena.auth.security;
 
 import com.habitarena.auth.service.AdminUserService;
+import com.habitarena.auth.service.ProfileService;
 import com.habitarena.auth.service.AuthService;
 import com.habitarena.auth.support.TestJwt;
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +40,8 @@ class AuthErrorScenariosTest {
     private AuthService authService;
     @MockitoBean
     private AdminUserService adminUserService;
+    @MockitoBean
+    private ProfileService profileService;
 
     @Autowired
     private MockMvc mockMvc;

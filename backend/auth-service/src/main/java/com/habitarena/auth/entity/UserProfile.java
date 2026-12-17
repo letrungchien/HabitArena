@@ -13,7 +13,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.Instant;
 
 /**
- * Bảng user_profiles: tên hiển thị, múi giờ IANA (nguồn múi giờ cho cả hệ thống), cài đặt nhắc.
+ * Bảng user_profiles: tên hiển thị, múi giờ IANA (nguồn múi giờ cho cả hệ thống), cài đặt nhắc
+ * và mức riêng tư.
  */
 @Entity
 @Table(name = "user_profiles")
@@ -57,6 +58,20 @@ public class UserProfile extends BaseEntity {
         if (timezoneIana != null) {
             this.timezoneIana = timezoneIana;
         }
+    }
+
+    /**
+     * Ghi đè toàn bộ các trường người dùng được sửa (PUT /profile/me).
+     * Dữ liệu đã được kiểm tra ở tầng service trước khi gọi.
+     */
+    public void update(String displayName, String avatarUrl, String timezoneIana,
+                       boolean reminderEnabled, int reminderHour, PrivacyLevel privacyLevel) {
+        this.displayName = displayName;
+        this.avatarUrl = avatarUrl;
+        this.timezoneIana = timezoneIana;
+        this.reminderEnabled = reminderEnabled;
+        this.reminderHour = reminderHour;
+        this.privacyLevel = privacyLevel;
     }
 
     public User getUser() {
