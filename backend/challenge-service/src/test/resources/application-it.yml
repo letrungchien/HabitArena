@@ -1,0 +1,6 @@
+# Profile it: test tích hợp với MySQL thật (Testcontainers)
+habitarena:
+  jwt:
+    secret: test-secret-key-for-unit-tests-only-0123456789
+  internal:
+    token: test-internal-token

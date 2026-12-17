@@ -1,9 +1,19 @@
+# ============================================================================
+# auth-service — cấu hình chung cho mọi môi trường
+# Profile:
+#   dev    (mặc định) chạy trên máy, đọc file .env ở gốc repo, kết nối localhost
+#   docker chạy trong docker compose, kết nối theo tên service (mysql, redis...)
+# Chọn profile: SPRING_PROFILES_ACTIVE=docker (Dockerfile đã đặt sẵn)
+# ============================================================================
 server:
   port: ${AUTH_SERVICE_PORT:8081}
+  shutdown: graceful
 
 spring:
   application:
     name: auth-service
+  profiles:
+    default: dev
   datasource:
     url: jdbc:mysql://${AUTH_DB_HOST:localhost}:${AUTH_DB_PORT:3306}/${AUTH_DB_NAME:auth_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
     username: ${AUTH_DB_USERNAME:}
@@ -13,6 +23,15 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    # Chạy các script trong src/main/resources/db/migration khi khởi động.
+    # Hibernate chỉ kiểm tra (validate) entity khớp bảng, không tự tạo bảng.
+    enabled: true
+    locations: classpath:db/migration
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -21,9 +40,48 @@ spring:
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 
+habitarena:
+  jwt:
+    # Khoá HS256 dùng chung với Gateway và các service, tối thiểu 32 ký tự
+    secret: ${JWT_SECRET:}
+    issuer: habitarena
+    access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION_MS:900000}
+    refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION_MS:604800000}
+  internal:
+    # Secret dùng chung cho API nội bộ /internal/** (header X-Internal-Token)
+    token: ${INTERNAL_API_TOKEN:}
+
+# Mỗi dòng log kèm correlationId để nối log từ Gateway tới các service
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
+
+# ---------------------------------------------------------------------------
+# Health check (Spring Boot Actuator)
+#   GET /actuator/health            → trạng thái tổng (gồm MySQL, Redis)
+#   GET /actuator/health/liveness   → tiến trình còn sống
+#   GET /actuator/health/readiness  → sẵn sàng nhận request (đã kết nối DB, Redis)
+#   GET /actuator/info              → tên, phiên bản service
+# ---------------------------------------------------------------------------
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          include: readinessState,db,redis
+  info:
+    env:
+      enabled: true
 
+info:
+  app:
+    name: ${spring.application.name}
+    description: HabitArena Auth Service - tài khoản, JWT, hồ sơ
+    version: '@project.version@'

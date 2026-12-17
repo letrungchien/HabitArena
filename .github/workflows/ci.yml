@@ -2,9 +2,9 @@ name: HabitArena CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, dev]
   pull_request:
-    branches: [main, develop]
+    branches: [main, dev]
 
 jobs:
   backend-build:
@@ -20,28 +20,44 @@ jobs:
           - challenge-service
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+
+      # Each service gets its own Maven cache. The shared cache from setup-java
+      # was saved by whichever job finished first, so the other services had to
+      # download missing artifacts on every run and sometimes hit Maven Central
+      # rate limits (HTTP 429).
+      - name: Cache Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ matrix.service }}-${{ hashFiles(format('backend/{0}/pom.xml', matrix.service)) }}
+          restore-keys: |
+            ${{ runner.os }}-maven-${{ matrix.service }}-
 
       - name: Build ${{ matrix.service }}
         working-directory: backend/${{ matrix.service }}
-        run: mvn -B clean verify
+        env:
+          # Retry downloads longer when Maven Central answers 429/503.
+          MAVEN_ARGS: >-
+            -Daether.connector.http.retryHandler.count=5
+            -Daether.connector.http.retryHandler.interval=10000
+        run: mvn -B -ntp clean verify
 
   frontend-build:
     name: Build Frontend (Next.js)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
