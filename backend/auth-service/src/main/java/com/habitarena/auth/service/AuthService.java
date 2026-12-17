@@ -27,9 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Clock;
-import java.time.DateTimeException;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.Locale;
 
 /**
@@ -159,10 +157,6 @@ public class AuthService {
         if (!StringUtils.hasText(timezoneIana)) {
             return UserProfile.DEFAULT_TIMEZONE;
         }
-        try {
-            return ZoneId.of(timezoneIana.trim()).getId();
-        } catch (DateTimeException e) {
-            throw new BusinessException(ErrorCode.INVALID_TIMEZONE);
-        }
+        return Timezones.requireValid(timezoneIana);
     }
 }
