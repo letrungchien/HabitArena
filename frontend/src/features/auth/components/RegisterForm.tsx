@@ -7,6 +7,7 @@ import { PasswordField, TextField } from "@/components/ui/TextField";
 import { ApiError } from "@/lib/api";
 import { register } from "@/services/auth.service";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { AuthSubmitButton, AuthSwitchLink, useSetAuthBusy } from "@/features/auth/components/AuthCard";
 import { DEFAULT_AFTER_LOGIN } from "@/features/auth/lib/redirect";
 import {
   passwordStrength,
@@ -44,6 +45,9 @@ export function RegisterForm() {
   const [touched, setTouched] = useState<Partial<Record<RegisterField, boolean>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Email vừa bị báo "đã đăng ký" → gợi ý đăng nhập bằng chính email đó
+  const [takenEmail, setTakenEmail] = useState<string | null>(null);
+  const setBusy = useSetAuthBusy();
   // Tài khoản mới luôn dùng giờ Hà Nội; người dùng ở nơi khác đổi trong trang Hồ sơ
   const timezone = DEFAULT_TIMEZONE;
 
@@ -84,7 +88,9 @@ export function RegisterForm() {
     }
 
     setSubmitting(true);
+    setBusy(true);
     setFormError(null);
+    setTakenEmail(null);
     try {
       const tokens = await register({
         displayName: values.displayName.trim(),
@@ -101,6 +107,7 @@ export function RegisterForm() {
           ...prev,
           email: "Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.",
         }));
+        setTakenEmail(values.email.trim());
         document.getElementById("register-email")?.focus();
       } else if (apiErr?.code === "VALIDATION_ERROR" && apiErr.details.length > 0) {
         const fieldErrors: RegisterErrors = {};
@@ -119,6 +126,7 @@ export function RegisterForm() {
       }
     } finally {
       setSubmitting(false);
+      setBusy(false);
     }
   }
 
@@ -166,10 +174,23 @@ export function RegisterForm() {
         value={values.email}
         onChange={handleChange("email")}
         onBlur={handleBlur("email")}
-        error={errors.email}
+        error={
+          takenEmail && errors.email && values.email.trim() === takenEmail ? (
+            <span>
+              {errors.email}{" "}
+              <Link
+                href={`/login?email=${encodeURIComponent(takenEmail)}`}
+                className="font-semibold text-primary-600 underline-offset-2 hover:underline"
+              >
+                Đăng nhập bằng email này →
+              </Link>
+            </span>
+          ) : (
+            errors.email
+          )
+        }
         disabled={submitting}
       />
-
       <div className="space-y-2">
         <PasswordField
           id="register-password"
@@ -230,46 +251,40 @@ export function RegisterForm() {
           />
           <span>
             Tôi đồng ý với{" "}
-            <Link href="/terms" className="font-semibold text-primary-600 hover:underline">
+            <Link href="/terms" target="_blank" className="font-semibold text-primary-600 hover:underline">
               Điều khoản sử dụng
             </Link>{" "}
             &amp;{" "}
-            <Link href="/privacy" className="font-semibold text-primary-600 hover:underline">
+            <Link href="/privacy" target="_blank" className="font-semibold text-primary-600 hover:underline">
               Chính sách bảo mật
             </Link>
           </span>
         </label>
         {errors.acceptTerms && (
-          <p id="register-acceptTerms-error" role="alert" className="pl-8 text-sm text-danger">
+          <p id="register-acceptTerms-error" role="alert" className="flex items-start gap-1.5 pl-8 text-sm text-danger">
+            <svg viewBox="0 0 20 20" fill="currentColor" className="mt-0.5 size-4 shrink-0" aria-hidden="true">
+              <path
+                fillRule="evenodd"
+                d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-8-5a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 10 5Zm0 10a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
+                clipRule="evenodd"
+              />
+            </svg>
             {errors.acceptTerms}
           </p>
         )}
       </div>
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-primary-600 px-4 py-3.5 text-base font-semibold text-white shadow-lg shadow-primary-600/25 transition hover:bg-primary-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 active:scale-[0.99] disabled:cursor-wait disabled:opacity-80"
-      >
-        {submitting && (
-          <svg className="size-5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.3" strokeWidth="3" />
-            <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-          </svg>
-        )}
-        {submitting ? "Đang tạo tài khoản..." : "Đăng ký"}
-      </button>
+      <AuthSubmitButton loading={submitting} label="Tạo tài khoản" loadingLabel="Đang tạo tài khoản..." />
 
-      <p className="text-center text-xs text-slate-500">
-        Múi giờ của bạn: <span className="font-medium text-slate-700">{prettyTimezone(timezone)} · GMT+7</span>{" "}
-        (có thể đổi trong Hồ sơ)
+      <p className="text-balance text-center text-xs text-slate-500">
+        Múi giờ: <span className="font-medium text-slate-700">{prettyTimezone(timezone)}, GMT+7</span> · đổi được trong Hồ sơ
       </p>
 
       <p className="text-center text-[15px] text-slate-600">
         Đã có tài khoản?{" "}
-        <Link href="/login" className="font-semibold text-primary-600 hover:underline">
+        <AuthSwitchLink href="/login" disabled={submitting}>
           Đăng nhập ngay
-        </Link>
+        </AuthSwitchLink>
       </p>
     </form>
   );

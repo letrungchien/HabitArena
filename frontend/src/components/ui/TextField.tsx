@@ -4,7 +4,7 @@ import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode }
 
 interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
-  error?: string;
+  error?: ReactNode;
   hint?: ReactNode;
   /** Nội dung hiển thị bên phải ô nhập (ví dụ nút hiện mật khẩu) */
   trailing?: ReactNode;
@@ -31,7 +31,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
             id={inputId}
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy || undefined}
-            className={`block w-full rounded-[12px] border bg-white px-4 py-3 text-[15px] text-slate-900 placeholder:text-slate-400 transition-colors outline-none focus:ring-4 disabled:cursor-not-allowed disabled:bg-slate-50 ${
+            className={`block w-full rounded-[12px] border bg-white px-4 py-3 text-base text-slate-900 placeholder:text-slate-400 transition-colors sm:text-[15px] outline-none focus:ring-4 disabled:cursor-not-allowed disabled:bg-slate-50 ${
               error
                 ? "border-danger focus:border-danger focus:ring-red-100"
                 : "border-slate-300 hover:border-slate-400 focus:border-primary-600 focus:ring-primary-100"

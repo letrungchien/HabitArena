@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { PasswordField, TextField } from "@/components/ui/TextField";
@@ -8,6 +7,7 @@ import { ApiError } from "@/lib/api";
 import { consumeSessionExpired } from "@/lib/token-storage";
 import { login } from "@/services/auth.service";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { AuthSubmitButton, AuthSwitchLink, useSetAuthBusy } from "@/features/auth/components/AuthCard";
 import { safeRedirect } from "@/features/auth/lib/redirect";
 import {
   validateLoginField,
@@ -31,7 +31,12 @@ export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { signIn } = useAuth();
-  const [values, setValues] = useState<LoginFormValues>(initialValues);
+  const setBusy = useSetAuthBusy();
+  // Đến từ trang Đăng ký (email đã tồn tại) → điền sẵn email
+  const [values, setValues] = useState<LoginFormValues>(() => ({
+    ...initialValues,
+    email: searchParams.get("email") ?? "",
+  }));
   const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState<LoginErrors>({});
   const [touched, setTouched] = useState<Partial<Record<LoginField, boolean>>>({});
@@ -75,6 +80,7 @@ export function LoginForm() {
     }
 
     setSubmitting(true);
+    setBusy(true);
     setFormError(null);
     setFormInfo(null);
     try {
@@ -105,6 +111,7 @@ export function LoginForm() {
       }
     } finally {
       setSubmitting(false);
+      setBusy(false);
     }
   }
 
@@ -185,36 +192,25 @@ export function LoginForm() {
         {/* Chưa có API khôi phục mật khẩu trong openapi.yaml nên tạm hiện thông báo */}
         <button
           type="button"
+          disabled={submitting}
           onClick={() =>
             setFormInfo(
               "Chức năng khôi phục mật khẩu đang được phát triển. Vui lòng liên hệ quản trị viên để được hỗ trợ.",
             )
           }
-          className="rounded text-[15px] font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+          className="rounded text-[15px] font-semibold text-primary-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:pointer-events-none disabled:opacity-60"
         >
           Quên mật khẩu?
         </button>
       </div>
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-primary-600 px-4 py-3.5 text-base font-semibold text-white shadow-lg shadow-primary-600/25 transition hover:bg-primary-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 active:scale-[0.99] disabled:cursor-wait disabled:opacity-80"
-      >
-        {submitting && (
-          <svg className="size-5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.3" strokeWidth="3" />
-            <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-          </svg>
-        )}
-        {submitting ? "Đang đăng nhập..." : "Đăng nhập"}
-      </button>
+      <AuthSubmitButton loading={submitting} label="Đăng nhập" loadingLabel="Đang đăng nhập..." />
 
       <p className="text-center text-[15px] text-slate-600">
         Chưa có tài khoản?{" "}
-        <Link href="/register" className="font-semibold text-primary-600 hover:underline">
+        <AuthSwitchLink href="/register" disabled={submitting}>
           Đăng ký ngay
-        </Link>
+        </AuthSwitchLink>
       </p>
     </form>
   );
