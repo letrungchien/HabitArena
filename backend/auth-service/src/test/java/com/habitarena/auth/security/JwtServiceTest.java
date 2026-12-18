@@ -25,20 +25,23 @@ class JwtServiceTest {
     @Test
     void createdTokenCanBeVerified() {
         JwtService jwtService = new JwtService(props, Clock.systemUTC());
-        String token = jwtService.createAccessToken(user(101L, RoleName.SYSTEM_ADMIN));
+        String token = jwtService.createAccessToken(user(101L, RoleName.SYSTEM_ADMIN), "Asia/Tokyo");
 
         AuthenticatedUser parsed = new JwtVerifier(props).verify(token);
 
         assertThat(parsed.userId()).isEqualTo(101L);
         assertThat(parsed.email()).isEqualTo("chien@habitarena.vn");
         assertThat(parsed.role()).isEqualTo("SYSTEM_ADMIN");
+        // habit-service đọc claim tz để tính "hôm nay" theo múi giờ người dùng (ADR-0004)
+        String payload = new String(java.util.Base64.getUrlDecoder().decode(token.split("\\.")[1]));
+        assertThat(payload).contains("\"tz\":\"Asia/Tokyo\"");
         assertThat(jwtService.accessTokenExpiresInSeconds()).isEqualTo(900);
     }
 
     @Test
     void expiredTokenIsRejected() {
         Clock past = Clock.fixed(Instant.now().minus(Duration.ofHours(1)), ZoneOffset.UTC);
-        String token = new JwtService(props, past).createAccessToken(user(1L, RoleName.MEMBER));
+        String token = new JwtService(props, past).createAccessToken(user(1L, RoleName.MEMBER), "Asia/Tokyo");
 
         assertThatThrownBy(() -> new JwtVerifier(props).verify(token)).isInstanceOf(ExpiredJwtException.class);
     }
@@ -47,7 +50,7 @@ class JwtServiceTest {
     void tokenSignedWithAnotherSecretIsRejected() {
         JwtProperties other = new JwtProperties("another-secret-key-that-is-long-enough-123", "habitarena",
                 Duration.ofMinutes(15), Duration.ofDays(7));
-        String token = new JwtService(other, Clock.systemUTC()).createAccessToken(user(1L, RoleName.MEMBER));
+        String token = new JwtService(other, Clock.systemUTC()).createAccessToken(user(1L, RoleName.MEMBER), "Asia/Tokyo");
 
         assertThatThrownBy(() -> new JwtVerifier(props).verify(token)).isInstanceOf(JwtException.class);
     }

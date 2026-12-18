@@ -88,7 +88,7 @@ public class AuthService {
             throw new BusinessException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
         log.info("Registered user id={}", user.getId());
-        return issueTokens(user, profile.getDisplayName());
+        return issueTokens(user, profile);
     }
 
     /** Đăng nhập bằng email + mật khẩu. Sai → 401 INVALID_CREDENTIALS, bị khoá → 403 ACCOUNT_DISABLED. */
@@ -104,7 +104,7 @@ public class AuthService {
         if (!user.isActive()) {
             throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
         }
-        return issueTokens(user, displayNameOf(user));
+        return issueTokens(user, profileOf(user));
     }
 
     /**
@@ -123,7 +123,7 @@ public class AuthService {
             throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
         }
         stored.revoke();
-        return issueTokens(user, displayNameOf(user));
+        return issueTokens(user, profileOf(user));
     }
 
     /** Thu hồi refresh token của chính người dùng đang đăng nhập. Gọi lại nhiều lần vẫn trả 204. */
@@ -134,8 +134,11 @@ public class AuthService {
                 .ifPresent(RefreshToken::revoke);
     }
 
-    private AuthTokensResponse issueTokens(User user, String displayName) {
-        String accessToken = jwtService.createAccessToken(user);
+    private AuthTokensResponse issueTokens(User user, UserProfile profile) {
+        // profile null chỉ khi dữ liệu thiếu hồ sơ: vẫn cho đăng nhập với giá trị mặc định
+        String displayName = profile != null ? profile.getDisplayName() : user.getEmail();
+        String timezone = profile != null ? profile.getTimezoneIana() : UserProfile.DEFAULT_TIMEZONE;
+        String accessToken = jwtService.createAccessToken(user, timezone);
         String refreshToken = refreshTokenGenerator.generate();
         Instant refreshExpiresAt = clock.instant().plus(jwtProperties.refreshTokenExpiration());
         refreshTokenRepository.save(new RefreshToken(user, refreshTokenGenerator.hash(refreshToken), refreshExpiresAt));
@@ -145,8 +148,8 @@ public class AuthService {
                 jwtService.accessTokenExpiresInSeconds(), jwtProperties.refreshTokenExpiration().toSeconds(), summary);
     }
 
-    private String displayNameOf(User user) {
-        return profileRepository.findByUserId(user.getId()).map(UserProfile::getDisplayName).orElse(user.getEmail());
+    private UserProfile profileOf(User user) {
+        return profileRepository.findByUserId(user.getId()).orElse(null);
     }
 
     private static String normalizeEmail(String email) {
