@@ -1,5 +1,6 @@
 package com.habitarena.habit.security;
 
+import com.habitarena.habit.support.MockDatabaseServices;
 import com.habitarena.habit.support.TestJwt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@MockDatabaseServices
 class TokenErrorScenariosTest {
 
     private static final String API = "/api/v1/anything";

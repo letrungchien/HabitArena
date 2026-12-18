@@ -1,5 +1,6 @@
 package com.habitarena.habit.security;
 
+import com.habitarena.habit.support.MockDatabaseServices;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@MockDatabaseServices
 class JwtSecurityTest {
 
     private static final String SECRET = "test-secret-key-for-unit-tests-only-0123456789";
