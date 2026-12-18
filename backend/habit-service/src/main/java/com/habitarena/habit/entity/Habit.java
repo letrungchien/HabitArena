@@ -11,6 +11,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
+import java.time.LocalDate;
+
 /**
  * Bảng habits. user_id là tham chiếu logic tới auth_db.users.id (không có khoá ngoại xuyên database),
  * luôn lấy từ JWT. Lịch lặp đi kèm thói quen và được lưu trong cùng transaction.
@@ -97,5 +99,24 @@ public class Habit extends AuditableEntity {
 
     public HabitSchedule getSchedule() {
         return schedule;
+    }
+
+    /** Sửa thông tin và lịch lặp. Không đụng tới trạng thái, streak hay check-in đã ghi. */
+    public void update(Category category, String title, String unit, int targetValue, HabitSchedule newSchedule) {
+        this.category = category;
+        this.title = title;
+        this.unit = unit;
+        this.targetValue = targetValue;
+        this.schedule.copyFrom(newSchedule);
+    }
+
+    /** Gọi sau khi đã kiểm tra {@link HabitStatus#canChangeTo}. */
+    public void changeStatus(HabitStatus newStatus) {
+        this.status = newStatus;
+    }
+
+    /** Cần thực hiện vào ngày này: đang ACTIVE và lịch rơi vào ngày đó. */
+    public boolean isDueOn(LocalDate date) {
+        return status == HabitStatus.ACTIVE && schedule.isDueOn(date);
     }
 }

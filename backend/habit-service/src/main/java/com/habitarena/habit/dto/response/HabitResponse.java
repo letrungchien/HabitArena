@@ -1,0 +1,49 @@
+package com.habitarena.habit.dto.response;
+
+import com.habitarena.habit.entity.FrequencyType;
+import com.habitarena.habit.entity.Habit;
+import com.habitarena.habit.entity.HabitSchedule;
+import com.habitarena.habit.entity.HabitStatus;
+import com.habitarena.habit.entity.Weekday;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Set;
+
+/**
+ * Thói quen trả cho client (openapi: Habit). checkedInToday và activeSessionId (không bắt buộc trong
+ * contract) được thêm khi có check-in (T039) và phiên (T036).
+ *
+ * @param dueToday thói quen ACTIVE có lịch hôm nay theo múi giờ người dùng
+ */
+public record HabitResponse(
+        Long id,
+        String title,
+        CategoryResponse category,
+        String unit,
+        int targetValue,
+        HabitStatus status,
+        int currentStreak,
+        int bestStreak,
+        ScheduleResponse schedule,
+        boolean dueToday,
+        Instant createdAt,
+        Instant updatedAt
+) {
+
+    public static HabitResponse from(Habit habit, LocalDate today) {
+        return new HabitResponse(habit.getId(), habit.getTitle(), CategoryResponse.from(habit.getCategory()),
+                habit.getUnit(), habit.getTargetValue(), habit.getStatus(),
+                habit.getCurrentStreak(), habit.getBestStreak(), ScheduleResponse.from(habit.getSchedule()),
+                habit.isDueOn(today), habit.getCreatedAt(), habit.getUpdatedAt());
+    }
+
+    public record ScheduleResponse(FrequencyType frequencyType, Set<Weekday> daysOfWeek,
+                                   LocalDate startDate, LocalDate endDate) {
+
+        static ScheduleResponse from(HabitSchedule schedule) {
+            return new ScheduleResponse(schedule.getFrequencyType(), schedule.getDaysOfWeek(),
+                    schedule.getStartDate(), schedule.getEndDate());
+        }
+    }
+}

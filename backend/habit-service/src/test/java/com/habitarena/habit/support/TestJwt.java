@@ -29,6 +29,15 @@ public final class TestJwt {
         return builder(Instant.now()).claim("role", "SYSTEM_ADMIN").compact();
     }
 
+    /** Token của một người dùng cụ thể, dùng cho test quyền sở hữu và múi giờ. */
+    public static String memberOf(long userId, String timezoneIana) {
+        return builder(Instant.now()).subject(String.valueOf(userId)).claim("tz", timezoneIana).compact();
+    }
+
+    public static String adminOf(long userId) {
+        return builder(Instant.now()).subject(String.valueOf(userId)).claim("role", "SYSTEM_ADMIN").compact();
+    }
+
     public static String expired() {
         return builder(Instant.now().minus(Duration.ofHours(1))).compact();
     }

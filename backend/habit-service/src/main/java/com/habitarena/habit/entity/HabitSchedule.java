@@ -50,6 +50,14 @@ public class HabitSchedule extends BaseEntity {
         this.habit = habit;
     }
 
+    /** Ghi đè lịch cũ, giữ nguyên dòng trong DB (UNIQUE habit_id). */
+    void copyFrom(HabitSchedule other) {
+        this.frequencyType = other.frequencyType;
+        this.daysOfWeekMask = other.daysOfWeekMask;
+        this.startDate = other.startDate;
+        this.endDate = other.endDate;
+    }
+
     /** Lịch có rơi vào ngày này không: trong [startDate, endDate] và đúng ngày trong tuần. */
     public boolean isDueOn(LocalDate date) {
         return !date.isBefore(startDate)

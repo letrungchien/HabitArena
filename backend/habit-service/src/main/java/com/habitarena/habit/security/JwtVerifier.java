@@ -9,6 +9,8 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
+import java.time.ZoneId;
 
 /**
  * Kiểm tra chữ ký HS256, hạn dùng và issuer của access token.
@@ -16,6 +18,9 @@ import java.nio.charset.StandardCharsets;
  */
 @Component
 public class JwtVerifier {
+
+    /** Dùng khi token cấp trước khi có claim tz, cùng giá trị mặc định với user_profiles. */
+    private static final ZoneId DEFAULT_TIMEZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final SecretKey key;
     private final String issuer;
@@ -37,6 +42,18 @@ public class JwtVerifier {
         if (claims.getSubject() == null || role == null) {
             throw new JwtException("Missing subject or role claim");
         }
-        return new AuthenticatedUser(Long.valueOf(claims.getSubject()), email, role);
+        return new AuthenticatedUser(Long.valueOf(claims.getSubject()), email, role,
+                timezoneOf(claims.get("tz", String.class)));
+    }
+
+    private static ZoneId timezoneOf(String tz) {
+        if (tz == null) {
+            return DEFAULT_TIMEZONE;
+        }
+        try {
+            return ZoneId.of(tz);
+        } catch (DateTimeException ex) {
+            throw new JwtException("Invalid tz claim", ex);
+        }
     }
 }

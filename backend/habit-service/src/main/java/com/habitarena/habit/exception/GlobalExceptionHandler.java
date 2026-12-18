@@ -3,6 +3,8 @@ package com.habitarena.habit.exception;
 import com.habitarena.habit.config.CorrelationIdFilter;
 import com.habitarena.habit.dto.response.ErrorResponse;
 import com.habitarena.habit.dto.response.ErrorResponse.ErrorDetail;
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +24,9 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.client.ResourceAccessException;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Chuyển mọi exception thành ErrorResponse thống nhất (T003 mục 9.6),
@@ -46,8 +50,21 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(), details, request);
     }
 
+    /**
+     * JSON hỏng, hoặc một trường sai kiểu (ví dụ targetValue = 30.5, schedule.startDate = "2026-13-01").
+     * Trường hợp sai kiểu thì chỉ rõ trường nào để UI hiện lỗi ngay dưới ô nhập.
+     */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ErrorResponse> handleUnreadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        if (ex.getCause() instanceof MismatchedInputException mismatch && !mismatch.getPath().isEmpty()) {
+            Class<?> type = mismatch.getTargetType();
+            String message = type != null && type.isEnum()
+                    ? "chỉ nhận một trong các giá trị: " + Arrays.stream(type.getEnumConstants())
+                            .map(Object::toString).collect(Collectors.joining(", "))
+                    : "giá trị không đúng kiểu dữ liệu";
+            return build(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(),
+                    List.of(new ErrorDetail(fieldPath(mismatch), message)), request);
+        }
         return build(ErrorCode.VALIDATION_ERROR, "Dữ liệu gửi lên không đúng định dạng JSON.", List.of(), request);
     }
 
@@ -120,6 +137,14 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
         log.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), ex);
         return build(ErrorCode.INTERNAL_ERROR, ErrorCode.INTERNAL_ERROR.getDefaultMessage(), List.of(), request);
+    }
+
+    /** Đường dẫn trường dạng schedule.startDate, bỏ chỉ số phần tử trong mảng. */
+    private static String fieldPath(JsonMappingException ex) {
+        return ex.getPath().stream()
+                .map(JsonMappingException.Reference::getFieldName)
+                .filter(name -> name != null)
+                .collect(Collectors.joining("."));
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, ErrorCode code, String message,
