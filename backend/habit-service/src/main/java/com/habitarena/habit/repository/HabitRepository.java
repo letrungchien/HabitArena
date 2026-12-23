@@ -1,6 +1,7 @@
 package com.habitarena.habit.repository;
 
 import com.habitarena.habit.entity.Habit;
+import com.habitarena.habit.entity.HabitStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,6 +9,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface HabitRepository extends JpaRepository<Habit, Long> {
@@ -23,4 +26,15 @@ public interface HabitRepository extends JpaRepository<Habit, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT h FROM Habit h WHERE h.id = :id")
     Optional<Habit> findByIdForUpdate(@Param("id") Long id);
+
+    /** Thói quen của một người dùng, mới nhất trước. categoryId null = không lọc danh mục. */
+    @Query("""
+            SELECT h FROM Habit h JOIN FETCH h.category c JOIN FETCH h.schedule
+            WHERE h.userId = :userId
+              AND h.status IN :statuses
+              AND (:categoryId IS NULL OR c.id = :categoryId)
+            ORDER BY h.createdAt DESC, h.id DESC
+            """)
+    List<Habit> search(@Param("userId") Long userId, @Param("statuses") Collection<HabitStatus> statuses,
+                       @Param("categoryId") Long categoryId);
 }

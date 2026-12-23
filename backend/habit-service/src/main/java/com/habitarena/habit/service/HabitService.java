@@ -18,6 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Nghiệp vụ thói quen (US-04.1 → US-04.5). Người dùng và múi giờ luôn lấy từ JWT qua {@link AccessGuard};
@@ -25,6 +29,9 @@ import java.time.LocalDate;
  */
 @Service
 public class HabitService {
+
+    /** Mặc định ẩn thói quen đã lưu trữ (US-04.2). */
+    private static final Set<HabitStatus> DEFAULT_STATUSES = EnumSet.of(HabitStatus.ACTIVE, HabitStatus.PAUSED);
 
     private final HabitRepository habitRepository;
     private final CategoryRepository categoryRepository;
@@ -46,6 +53,23 @@ public class HabitService {
         Habit habit = habitRepository.saveAndFlush(new Habit(accessGuard.currentUserId(), category,
                 request.title().trim(), request.unit().trim(), request.targetValue(), toSchedule(request.schedule())));
         return toResponse(habit);
+    }
+
+    /**
+     * Danh sách thói quen của người đang đăng nhập (US-04.2, US-04.5).
+     *
+     * @param statuses   null hoặc rỗng = ACTIVE và PAUSED
+     * @param categoryId null = mọi danh mục
+     * @param todayOnly  chỉ lấy thói quen ACTIVE có lịch hôm nay theo múi giờ người dùng
+     */
+    @Transactional(readOnly = true)
+    public List<HabitResponse> list(Collection<HabitStatus> statuses, Long categoryId, boolean todayOnly) {
+        Collection<HabitStatus> effective = statuses == null || statuses.isEmpty() ? DEFAULT_STATUSES : statuses;
+        LocalDate today = today();
+        return habitRepository.search(accessGuard.currentUserId(), effective, categoryId).stream()
+                .filter(habit -> !todayOnly || habit.isDueOn(today))
+                .map(habit -> HabitResponse.from(habit, today))
+                .toList();
     }
 
     @Transactional(readOnly = true)
