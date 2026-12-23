@@ -32,11 +32,16 @@ spring:
     # Hibernate chỉ kiểm tra (validate) entity khớp bảng, không tự tạo bảng.
     enabled: true
     locations: classpath:db/migration
+  cache:
+    type: redis
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
+      # Redis chỉ là cache: chậm hơn mức này thì bỏ qua và đọc MySQL
+      connect-timeout: 500ms
+      timeout: 500ms
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 
@@ -60,7 +65,7 @@ logging:
 # Health check (Spring Boot Actuator)
 #   GET /actuator/health            → trạng thái tổng (gồm MySQL, Redis)
 #   GET /actuator/health/liveness   → tiến trình còn sống
-#   GET /actuator/health/readiness  → sẵn sàng nhận request (đã kết nối DB, Redis)
+#   GET /actuator/health/readiness  → sẵn sàng nhận request (đã kết nối DB; Redis lỗi vẫn phục vụ được)
 #   GET /actuator/info              → tên, phiên bản service
 # ---------------------------------------------------------------------------
 management:
@@ -75,7 +80,7 @@ management:
       show-details: never
       group:
         readiness:
-          include: readinessState,db,redis
+          include: readinessState,db
   info:
     env:
       enabled: true

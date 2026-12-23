@@ -2,3 +2,8 @@
 habitarena:
   jwt:
     secret: test-secret-key-for-unit-tests-only-0123456789
+
+# Tắt cache để test không đụng Redis đang chạy trên máy; test cache tự bật lại với Redis riêng
+spring:
+  cache:
+    type: none

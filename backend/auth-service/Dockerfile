@@ -10,8 +10,8 @@ WORKDIR /app
 COPY --from=builder /workspace/target/*.jar app.jar
 ENV SPRING_PROFILES_ACTIVE=docker
 EXPOSE 8081
-# Docker tự đánh dấu container "unhealthy" nếu /actuator/health không trả UP
+# Docker tự đánh dấu container "unhealthy" nếu readiness không trả UP (không xét Redis vì có đọc MySQL thay thế)
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
-  CMD wget -qO- http://localhost:8081/actuator/health | grep -q '"status":"UP"' || exit 1
+  CMD wget -qO- http://localhost:8081/actuator/health/readiness | grep -q '"status":"UP"' || exit 1
 ENTRYPOINT ["java", "-jar", "app.jar"]
 

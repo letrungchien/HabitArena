@@ -1,5 +1,6 @@
 package com.habitarena.auth.service;
 
+import com.habitarena.auth.config.CacheConfig;
 import com.habitarena.auth.dto.response.AdminUser;
 import com.habitarena.auth.entity.Role;
 import com.habitarena.auth.entity.RoleName;
@@ -13,6 +14,7 @@ import com.habitarena.auth.repository.UserProfileRepository;
 import com.habitarena.auth.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -60,7 +62,9 @@ public class AdminUserService {
     /**
      * Đổi vai trò giữa MEMBER và SYSTEM_ADMIN. Admin không tự đổi vai trò của mình (409 CANNOT_CHANGE_OWN_ROLE),
      * để hệ thống không bị mất quản trị viên cuối cùng do thao tác nhầm.
+     * Hồ sơ trong cache có chứa vai trò nên cũng phải xoá.
      */
+    @CacheEvict(cacheNames = CacheConfig.PROFILE, key = "#userId")
     @Transactional
     public AdminUser changeRole(Long currentAdminId, Long userId, RoleName newRole) {
         if (currentAdminId.equals(userId)) {

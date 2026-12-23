@@ -1,5 +1,7 @@
 # Profile test: khởi động context không cần MySQL/Redis thật để kiểm tra cấu hình và health check.
 spring:
+  cache:
+    type: none
   autoconfigure:
     exclude:
       - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration

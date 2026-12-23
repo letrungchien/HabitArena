@@ -136,6 +136,14 @@ INFO [9f2a1c3d-5b7e-4f10-8a2b-1c2d3e4f5a6b] ...
 
 Xem toàn bộ log của một request: `docker compose logs -f | grep <correlationId>`.
 
+**Cache Redis:** MySQL là nguồn chuẩn, Redis chỉ giữ bản sao có TTL. Cấu hình ở `CacheConfig` của từng service.
+
+| Key | TTL | Bị xóa khi | Khi Redis lỗi |
+| --- | --- | --- | --- |
+| `profile:{userId}` (auth-service) | 30 phút | `PUT /profile/me`, admin đổi vai trò | Đọc MySQL |
+| `categories:active` (habit-service) | 1 giờ | Admin sửa danh mục (API chưa có, khi làm phải xóa key này) | Đọc MySQL |
+
+Redis tắt thì `/actuator/health` báo `DOWN` nhưng `readiness` vẫn `UP` vì service vẫn phục vụ được. Ở profile `dev`, log `DEBUG` ghi `Cache hit` hoặc `Cache miss` cho mỗi lần đọc.
 
 ## 7. Phân quyền
 
