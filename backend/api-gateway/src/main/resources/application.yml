@@ -20,6 +20,11 @@ spring:
     gateway:
       server:
         webflux:
+          # Service đích tắt hoặc treo → Gateway trả 503 SERVICE_UNAVAILABLE thay vì để client chờ mãi.
+          # 12s: dài hơn timeout gọi LLM của AI Coach (10s), ngắn hơn timeout của frontend (15s)
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:12s}
           # Định tuyến theo nhóm đường dẫn (T003 mục 3.2). Giữ nguyên đường dẫn /api/v1/...
           # khi chuyển tiếp; các service tự khai báo controller với tiền tố /api/v1.
           # Service phía sau cũng trả X-Correlation-Id (cùng giá trị) → chỉ giữ một header
