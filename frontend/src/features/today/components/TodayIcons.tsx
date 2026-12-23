@@ -25,6 +25,7 @@ const PATHS: Record<string, React.ReactNode> = {
     <path d="M3 5.5c2.7-1 5.7-1 9 1 3.3-2 6.3-2 9-1V19c-2.7-1-5.7-1-9 1-3.3-2-6.3-2-9-1V5.5ZM12 6.5V20M6 9h3M6 12h3M15 9h3M15 12h3" />
   ),
   language: <path d="M4 5h9M8.5 3v2M6 5c.5 3 2.5 5.5 5 7M11 5c-.5 3-3 6-6.5 8M13 21l4-9 4 9M14.3 18h5.4" />,
+  briefcase: <path d="M4 8h16v11H4V8ZM9 8V5h6v3M4 13h16" />,
   dumbbell: <path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11" />,
   default: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   trophy: (
