@@ -1,0 +1,24 @@
+# Profile test: khởi động context không cần MySQL/Redis thật để kiểm tra cấu hình và health check.
+spring:
+  cache:
+    type: none
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+
+# Không có MySQL/Redis trong test nên readiness chỉ xét trạng thái ứng dụng
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState
+
+habitarena:
+  jwt:
+    secret: test-secret-key-for-unit-tests-only-0123456789
+  internal:
+    token: test-internal-token

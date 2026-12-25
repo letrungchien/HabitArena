@@ -109,3 +109,62 @@ npm run dev
 docker compose --profile app up -d --build
 ```
 
+---
+
+## 6. Cấu hình môi trường, secrets và log
+
+**Spring profile** (giống nhau ở cả 4 service backend):
+
+| Profile | Khi nào dùng | Đặc điểm |
+| --- | --- | --- |
+| `dev` (mặc định) | Chạy trên máy bằng IntelliJ hoặc `mvn spring-boot:run` | Tự đọc file `.env` ở gốc repo (ví dụ `AUTH_DB_PORT=3307`), kết nối `localhost`, log `DEBUG`, health hiện chi tiết |
+| `docker` | Chạy trong `docker compose --profile app` (Dockerfile đặt sẵn) | Kết nối hạ tầng theo tên service (`mysql`, `redis`, `kafka:29092`), log `INFO` |
+
+**Secrets:** chỉ commit `.env.example` với giá trị giả. Giá trị thật để trong `.env` (đã bị `.gitignore` chặn). Tạo secret ngẫu nhiên:
+
+```bash
+openssl rand -base64 48   # dùng cho JWT_SECRET và INTERNAL_API_TOKEN
+```
+
+**Health check:** `GET /actuator/health` (tổng), `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/info` trên từng service. Docker tự đánh dấu container `unhealthy` khi health không `UP`.
+
+**Log và correlationId:** mỗi request có mã `X-Correlation-Id` (frontend hoặc Gateway sinh), được chuyển tiếp qua các service và in trong mọi dòng log:
+
+```text
+INFO [9f2a1c3d-5b7e-4f10-8a2b-1c2d3e4f5a6b] ... 
+```
+
+Xem toàn bộ log của một request: `docker compose logs -f | grep <correlationId>`.
+
+**Cache Redis:** MySQL là nguồn chuẩn, Redis chỉ giữ bản sao có TTL. Cấu hình ở `CacheConfig` của từng service.
+
+| Key | TTL | Bị xóa khi | Khi Redis lỗi |
+| --- | --- | --- | --- |
+| `profile:{userId}` (auth-service) | 30 phút | `PUT /profile/me`, admin đổi vai trò | Đọc MySQL |
+| `categories:active` (habit-service) | 1 giờ | Admin sửa danh mục (API chưa có, khi làm phải xóa key này) | Đọc MySQL |
+
+Redis tắt thì `/actuator/health` báo `DOWN` nhưng `readiness` vẫn `UP` vì service vẫn phục vụ được. Ở profile `dev`, log `DEBUG` ghi `Cache hit` hoặc `Cache miss` cho mỗi lần đọc.
+
+**Phiên bấm giờ (habit-service):** mỗi thói quen có tối đa một phiên đang mở, chặn bằng cột `active_lock_key` trong MySQL. Phiên dài tối đa 4 giờ (`habitarena.session.max-duration`). Job chạy mỗi phút (`habitarena.session.expiry-cron`) chuyển phiên bị bỏ quên sang `EXPIRED`, đoạn đang chạy chưa chốt thì không được cộng. Tạm dừng hoặc lưu trữ thói quen sẽ huỷ phiên đang mở của thói quen đó.
+
+**Check-in và ngày địa phương (habit-service):** ngày check-in (`local_date`) do server tính từ giờ UTC và múi giờ IANA trong JWT của người dùng, client không gửi ngày. Mọi chỗ cần "hôm nay" đều dùng `LocalDateResolver`. Mỗi thói quen có tối đa một check-in mỗi ngày địa phương, chặn bằng `UNIQUE (habit_id, local_date)` trong MySQL. Đổi múi giờ có hiệu lực từ access token kế tiếp và không làm thay đổi các check-in đã ghi.
+
+## 7. Phân quyền
+
+**Vai trò tài khoản** chỉ có 2 giá trị (ADR-0002): `MEMBER` (mọi người dùng) và `SYSTEM_ADMIN` (quản trị hệ thống).
+
+- `/api/v1/admin/**` chỉ dành cho `SYSTEM_ADMIN`. Kiểm tra 2 lớp: Gateway và từng service. `MEMBER` nhận `403 FORBIDDEN`.
+- Quyền trên dữ liệu (chủ thói quen, host thử thách) là quyền sở hữu, kiểm tra trong service bằng `AccessGuard`
+  (`requireOwner`, `requireHost`). Người không phải chủ nhận `403 NOT_RESOURCE_OWNER`. Admin cũng không sửa dữ liệu
+  cá nhân của người khác qua API thành viên.
+- Đổi vai trò có hiệu lực ở lần làm mới token kế tiếp (access token cũ sống tối đa 15 phút).
+
+**Tạo quản trị viên đầu tiên** (chỉ làm một lần, sau đó dùng `PATCH /api/v1/admin/users/{userId}/role`):
+
+```bash
+# Đăng ký tài khoản bình thường trên web trước, rồi nâng quyền trong MySQL
+docker compose exec mysql mysql -u root -p auth_db -e \
+  "UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'SYSTEM_ADMIN') WHERE email = 'email-cua-ban@example.com';"
+```
+
+Đăng xuất và đăng nhập lại để nhận token có vai trò `SYSTEM_ADMIN`.

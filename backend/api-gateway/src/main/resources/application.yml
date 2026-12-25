@@ -1,18 +1,81 @@
+# ============================================================================
+# api-gateway — cổng vào duy nhất của hệ thống (Spring Cloud Gateway, WebFlux)
+# Profile: dev (mặc định, chạy trên máy) | docker (chạy trong docker compose)
+# ============================================================================
 server:
   port: ${API_GATEWAY_PORT:8080}
+  shutdown: graceful
 
 spring:
   application:
     name: api-gateway
+  profiles:
+    default: dev
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # Service đích tắt hoặc treo → Gateway trả 503 SERVICE_UNAVAILABLE thay vì để client chờ mãi.
+          # 12s: dài hơn timeout gọi LLM của AI Coach (10s), ngắn hơn timeout của frontend (15s)
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:12s}
+          # Định tuyến theo nhóm đường dẫn (T003 mục 3.2). Giữ nguyên đường dẫn /api/v1/...
+          # khi chuyển tiếp; các service tự khai báo controller với tiền tố /api/v1.
+          # Service phía sau cũng trả X-Correlation-Id (cùng giá trị) → chỉ giữ một header
+          default-filters:
+            - DedupeResponseHeader=X-Correlation-Id, RETAIN_UNIQUE
+          routes:
+            - id: auth-service
+              uri: ${AUTH_SERVICE_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/auth/**,/api/v1/profile/**,/api/v1/admin/users/**
+            - id: habit-service
+              uri: ${HABIT_SERVICE_URI:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/categories/**,/api/v1/admin/categories/**,/api/v1/habits/**,/api/v1/sessions/**,/api/v1/ai-coach/**
+            - id: challenge-service
+              uri: ${CHALLENGE_SERVICE_URI:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/challenges/**,/api/v1/admin/challenges/**,/api/v1/notifications/**
+            - id: challenge-service-websocket
+              uri: ${CHALLENGE_SERVICE_URI:http://localhost:8083}
+              predicates:
+                - Path=/ws/**
+
+habitarena:
+  jwt:
+    # Cùng khoá với auth-service; Gateway chỉ kiểm tra token, không cấp token
+    secret: ${JWT_SECRET:}
+    issuer: habitarena
+  cors:
+    # Các origin frontend được phép gọi API, cách nhau bởi dấu phẩy
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          include: readinessState,redis
+  info:
+    env:
+      enabled: true
 
+info:
+  app:
+    name: ${spring.application.name}
+    description: HabitArena API Gateway - định tuyến, CORS, kiểm tra JWT ở biên
+    version: '@project.version@'

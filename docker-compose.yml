@@ -93,7 +93,9 @@ services:
     ports:
       - "${API_GATEWAY_PORT:-8080}:8080"
     environment:
+      SPRING_PROFILES_ACTIVE: docker
       API_GATEWAY_PORT: 8080
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD}
@@ -105,11 +107,11 @@ services:
       redis:
         condition: service_healthy
       auth-service:
-        condition: service_started
+        condition: service_healthy
       habit-service:
-        condition: service_started
+        condition: service_healthy
       challenge-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - habitarena-net
 
@@ -123,7 +125,9 @@ services:
     ports:
       - "${AUTH_SERVICE_PORT:-8081}:8081"
     environment:
+      SPRING_PROFILES_ACTIVE: docker
       AUTH_SERVICE_PORT: 8081
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
       AUTH_DB_HOST: mysql
       AUTH_DB_PORT: 3306
       AUTH_DB_NAME: ${AUTH_DB_NAME:-auth_db}
@@ -156,7 +160,9 @@ services:
     ports:
       - "${HABIT_SERVICE_PORT:-8082}:8082"
     environment:
+      SPRING_PROFILES_ACTIVE: docker
       HABIT_SERVICE_PORT: 8082
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
       HABIT_DB_HOST: mysql
       HABIT_DB_PORT: 3306
       HABIT_DB_NAME: ${HABIT_DB_NAME:-habit_db}
@@ -189,7 +195,9 @@ services:
     ports:
       - "${CHALLENGE_SERVICE_PORT:-8083}:8083"
     environment:
+      SPRING_PROFILES_ACTIVE: docker
       CHALLENGE_SERVICE_PORT: 8083
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
       CHALLENGE_DB_HOST: mysql
       CHALLENGE_DB_PORT: 3306
       CHALLENGE_DB_NAME: ${CHALLENGE_DB_NAME:-challenge_db}
@@ -220,13 +228,15 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      # Biến NEXT_PUBLIC_* được Next.js nhúng vào bundle lúc build,
+      # nên phải truyền qua build args (đặt ở environment lúc chạy là không có tác dụng).
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080/api/v1}
+        NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:8080/ws}
     container_name: habitarena-frontend
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
-    environment:
-      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080/api}
-      NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:8080/ws}
     depends_on:
       - api-gateway
     networks:

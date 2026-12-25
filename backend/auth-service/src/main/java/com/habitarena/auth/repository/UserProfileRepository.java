@@ -1,0 +1,20 @@
+package com.habitarena.auth.repository;
+
+import com.habitarena.auth.entity.UserProfile;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+public interface UserProfileRepository extends JpaRepository<UserProfile, Long> {
+
+    Optional<UserProfile> findByUserId(Long userId);
+
+    /** Lấy kèm user và role để trả email, vai trò trong một truy vấn (GET/PUT /profile/me). */
+    @EntityGraph(attributePaths = {"user", "user.role"})
+    Optional<UserProfile> findWithUserByUserId(Long userId);
+
+    List<UserProfile> findByUserIdIn(Collection<Long> userIds);
+}
