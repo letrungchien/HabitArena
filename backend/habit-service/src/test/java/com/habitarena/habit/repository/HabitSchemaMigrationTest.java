@@ -4,6 +4,7 @@ import com.habitarena.habit.MySqlContainerConfig;
 import com.habitarena.habit.entity.Category;
 import com.habitarena.habit.entity.FrequencyType;
 import com.habitarena.habit.entity.Habit;
+import com.habitarena.habit.entity.HabitCheckIn;
 import com.habitarena.habit.entity.HabitSchedule;
 import com.habitarena.habit.entity.HabitStatus;
 import com.habitarena.habit.entity.Weekday;
@@ -21,14 +22,16 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * T026, T035: chạy Flyway trên MySQL thật, Hibernate validate entity khớp bảng, và các ràng buộc trong ERD
+ * T026, T035, T038: chạy Flyway trên MySQL thật, Hibernate validate entity khớp bảng, và các ràng buộc trong ERD
  * được chặn ở tầng database. Máy không có Docker thì test tự bỏ qua.
  */
 @SpringBootTest
@@ -153,6 +156,77 @@ class HabitSchemaMigrationTest {
         assertThatThrownBy(() -> jdbcTemplate.update(sql, id))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("Check constraint");
+    }
+
+    @Test
+    void savesCheckInWithLocalDateAndUtcTime() {
+        Habit habit = saveHabit();
+        // 00:05 ngày 29 ở Việt Nam, vẫn là ngày 28 theo UTC
+        HabitCheckIn checkIn = new HabitCheckIn(habit, null, 3, "Mưa nên chạy ngắn",
+                Instant.parse("2026-12-28T17:05:00.900Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+        entityManager.persist(checkIn);
+        entityManager.flush();
+        entityManager.clear();
+
+        HabitCheckIn saved = entityManager.find(HabitCheckIn.class, checkIn.getId());
+        assertThat(saved.getLocalDate()).isEqualTo("2026-12-29");
+        assertThat(saved.getCheckedInAtUtc()).isEqualTo(Instant.parse("2026-12-28T17:05:00Z"));
+        assertThat(saved.isCompleted()).isFalse();
+        assertThat(saved.getNote()).isEqualTo("Mưa nên chạy ngắn");
+
+        // Đọc thẳng DB: không cột nào bị lệch do múi giờ của máy chạy
+        var row = jdbcTemplate.queryForMap("SELECT CAST(local_date AS CHAR) AS local_date, "
+                + "CAST(checked_in_at_utc AS CHAR) AS at_utc FROM habit_check_ins WHERE id = ?", checkIn.getId());
+        assertThat(row.get("local_date")).isEqualTo("2026-12-29");
+        assertThat(row.get("at_utc")).isEqualTo("2026-12-28 17:05:00");
+    }
+
+    @Test
+    void habitHasOneCheckInPerLocalDate() {
+        Long id = saveHabit().getId();
+        Long otherHabitId = saveHabit().getId();
+        insertCheckIn(id, null, "2026-12-28");
+        insertCheckIn(id, null, "2026-12-29");
+        insertCheckIn(otherHabitId, null, "2026-12-28");
+        assertThatThrownBy(() -> insertCheckIn(id, null, "2026-12-28"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uk_habit_checkins_habit_date");
+    }
+
+    @Test
+    void deletingSessionKeepsCheckInAndDeletingHabitRemovesIt() {
+        Long id = saveHabit().getId();
+        insertSession(id, "COMPLETED");
+        Long sessionId = jdbcTemplate.queryForObject(
+                "SELECT id FROM habit_sessions WHERE habit_id = ?", Long.class, id);
+        insertCheckIn(id, sessionId, "2026-12-28");
+
+        jdbcTemplate.update("DELETE FROM habit_sessions WHERE id = ?", sessionId);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM habit_check_ins "
+                + "WHERE habit_id = ? AND session_id IS NULL", Integer.class, id)).isOne();
+
+        // Thói quen còn cả phiên lẫn check-in gắn với phiên đó vẫn xoá được
+        insertSession(id, "CANCELLED");
+        insertCheckIn(id, jdbcTemplate.queryForObject(
+                "SELECT id FROM habit_sessions WHERE habit_id = ?", Long.class, id), "2026-12-29");
+        jdbcTemplate.update("DELETE FROM habits WHERE id = ?", id);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM habit_check_ins WHERE habit_id = ?", Integer.class, id)).isZero();
+    }
+
+    @Test
+    void checkInValueMustBePositive() {
+        Long id = saveHabit().getId();
+        insertCheckIn(id, null, "2026-12-28");
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE habit_check_ins SET achieved_value = 0 WHERE habit_id = ?", id))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("Check constraint");
+    }
+
+    private void insertCheckIn(Long habitId, Long sessionId, String localDate) {
+        jdbcTemplate.update("INSERT INTO habit_check_ins (habit_id, user_id, session_id, local_date, achieved_value) "
+                + "VALUES (?, 101, ?, ?, 5)", habitId, sessionId, localDate);
     }
 
     private void insertSession(Long habitId, String status) {

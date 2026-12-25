@@ -147,6 +147,8 @@ Redis tắt thì `/actuator/health` báo `DOWN` nhưng `readiness` vẫn `UP` v�
 
 **Phiên bấm giờ (habit-service):** mỗi thói quen có tối đa một phiên đang mở, chặn bằng cột `active_lock_key` trong MySQL. Phiên dài tối đa 4 giờ (`habitarena.session.max-duration`). Job chạy mỗi phút (`habitarena.session.expiry-cron`) chuyển phiên bị bỏ quên sang `EXPIRED`, đoạn đang chạy chưa chốt thì không được cộng. Tạm dừng hoặc lưu trữ thói quen sẽ huỷ phiên đang mở của thói quen đó.
 
+**Check-in và ngày địa phương (habit-service):** ngày check-in (`local_date`) do server tính từ giờ UTC và múi giờ IANA trong JWT của người dùng, client không gửi ngày. Mọi chỗ cần "hôm nay" đều dùng `LocalDateResolver`. Mỗi thói quen có tối đa một check-in mỗi ngày địa phương, chặn bằng `UNIQUE (habit_id, local_date)` trong MySQL. Đổi múi giờ có hiệu lực từ access token kế tiếp và không làm thay đổi các check-in đã ghi.
+
 ## 7. Phân quyền
 
 **Vai trò tài khoản** chỉ có 2 giá trị (ADR-0002): `MEMBER` (mọi người dùng) và `SYSTEM_ADMIN` (quản trị hệ thống).

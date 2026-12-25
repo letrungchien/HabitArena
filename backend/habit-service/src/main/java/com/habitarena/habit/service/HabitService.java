@@ -7,6 +7,7 @@ import com.habitarena.habit.entity.Category;
 import com.habitarena.habit.entity.Habit;
 import com.habitarena.habit.entity.HabitSchedule;
 import com.habitarena.habit.entity.HabitStatus;
+import com.habitarena.habit.entity.LocalDateResolver;
 import com.habitarena.habit.exception.BusinessException;
 import com.habitarena.habit.exception.ErrorCode;
 import com.habitarena.habit.exception.ResourceNotFoundException;
@@ -136,7 +137,7 @@ public class HabitService {
 
     /** Ngày hôm nay theo múi giờ người dùng, không phải theo giờ máy chủ (ADR-0004). */
     private LocalDate today() {
-        return LocalDate.ofInstant(clock.instant(), accessGuard.currentUser().timezone());
+        return LocalDateResolver.resolve(clock.instant(), accessGuard.currentUser().timezone());
     }
 
     private static HabitSchedule toSchedule(ScheduleRequest schedule) {
