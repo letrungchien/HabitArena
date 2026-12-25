@@ -39,7 +39,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<ErrorResponse> handleBusiness(BusinessException ex, HttpServletRequest request) {
-        return build(ex.getErrorCode(), ex.getMessage(), List.of(), request);
+        return build(ex.getErrorCode(), ex.getMessage(), ex.getDetails(), request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * T026: chạy Flyway trên MySQL thật, Hibernate validate entity khớp bảng, và các ràng buộc trong ERD
+ * T026, T035: chạy Flyway trên MySQL thật, Hibernate validate entity khớp bảng, và các ràng buộc trong ERD
  * được chặn ở tầng database. Máy không có Docker thì test tự bỏ qua.
  */
 @SpringBootTest
@@ -115,6 +115,49 @@ class HabitSchemaMigrationTest {
         assertThatThrownBy(() -> jdbcTemplate.update(sql, id))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("Check constraint");
+    }
+
+    @Test
+    void deletingHabitRemovesItsSessions() {
+        Long id = saveHabit().getId();
+        insertSession(id, "COMPLETED");
+        insertSession(id, "RUNNING");
+        jdbcTemplate.update("DELETE FROM habits WHERE id = ?", id);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM habit_sessions WHERE habit_id = ?", Integer.class, id)).isZero();
+    }
+
+    @Test
+    void habitHasAtMostOneOpenSession() {
+        Long id = saveHabit().getId();
+        insertSession(id, "COMPLETED");
+        insertSession(id, "CANCELLED");
+        insertSession(id, "PAUSED");
+        assertThatThrownBy(() -> insertSession(id, "RUNNING"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uk_habit_sessions_active");
+
+        // Đóng phiên thì nhả khoá, mở phiên mới được
+        jdbcTemplate.update("UPDATE habit_sessions SET status = 'EXPIRED' WHERE habit_id = ? AND status = 'PAUSED'", id);
+        insertSession(id, "RUNNING");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "UPDATE habit_sessions SET status = 'STOPPED' WHERE habit_id = ?",
+            "UPDATE habit_sessions SET accumulated_sec = -1 WHERE habit_id = ?",
+    })
+    void sessionCheckConstraintsRejectInvalidData(String sql) {
+        Long id = saveHabit().getId();
+        insertSession(id, "RUNNING");
+        assertThatThrownBy(() -> jdbcTemplate.update(sql, id))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("Check constraint");
+    }
+
+    private void insertSession(Long habitId, String status) {
+        jdbcTemplate.update("INSERT INTO habit_sessions (habit_id, user_id, status, started_at, expires_at) "
+                + "VALUES (?, 101, ?, '2026-12-28 02:00:00', '2026-12-28 06:00:00')", habitId, status);
     }
 
     private Habit saveHabit() {

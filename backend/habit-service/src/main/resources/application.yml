@@ -63,6 +63,11 @@ habitarena:
     timeout: 2s
     services:
       auth: ${AUTH_SERVICE_URL:http://localhost:8081}
+  session:
+    # Phiên bấm giờ bị bỏ quên quá thời lượng này thì thành EXPIRED (US-05.1, US-05.5)
+    max-duration: 4h
+    # Mỗi phút quét và đóng phiên quá hạn; đặt "-" để tắt
+    expiry-cron: "0 * * * * *"
 
 # Mỗi dòng log kèm correlationId để nối log từ Gateway tới các service
 logging:

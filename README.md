@@ -145,6 +145,8 @@ Xem toàn bộ log của một request: `docker compose logs -f | grep <correlat
 
 Redis tắt thì `/actuator/health` báo `DOWN` nhưng `readiness` vẫn `UP` vì service vẫn phục vụ được. Ở profile `dev`, log `DEBUG` ghi `Cache hit` hoặc `Cache miss` cho mỗi lần đọc.
 
+**Phiên bấm giờ (habit-service):** mỗi thói quen có tối đa một phiên đang mở, chặn bằng cột `active_lock_key` trong MySQL. Phiên dài tối đa 4 giờ (`habitarena.session.max-duration`). Job chạy mỗi phút (`habitarena.session.expiry-cron`) chuyển phiên bị bỏ quên sang `EXPIRED`, đoạn đang chạy chưa chốt thì không được cộng. Tạm dừng hoặc lưu trữ thói quen sẽ huỷ phiên đang mở của thói quen đó.
+
 ## 7. Phân quyền
 
 **Vai trò tài khoản** chỉ có 2 giá trị (ADR-0002): `MEMBER` (mọi người dùng) và `SYSTEM_ADMIN` (quản trị hệ thống).

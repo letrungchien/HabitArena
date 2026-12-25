@@ -21,6 +21,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -35,13 +36,15 @@ public class HabitService {
 
     private final HabitRepository habitRepository;
     private final CategoryRepository categoryRepository;
+    private final SessionService sessionService;
     private final AccessGuard accessGuard;
     private final Clock clock;
 
     public HabitService(HabitRepository habitRepository, CategoryRepository categoryRepository,
-                        AccessGuard accessGuard, Clock clock) {
+                        SessionService sessionService, AccessGuard accessGuard, Clock clock) {
         this.habitRepository = habitRepository;
         this.categoryRepository = categoryRepository;
+        this.sessionService = sessionService;
         this.accessGuard = accessGuard;
         this.clock = clock;
     }
@@ -66,9 +69,11 @@ public class HabitService {
     public List<HabitResponse> list(Collection<HabitStatus> statuses, Long categoryId, boolean todayOnly) {
         Collection<HabitStatus> effective = statuses == null || statuses.isEmpty() ? DEFAULT_STATUSES : statuses;
         LocalDate today = today();
-        return habitRepository.search(accessGuard.currentUserId(), effective, categoryId).stream()
+        Long userId = accessGuard.currentUserId();
+        Map<Long, Long> activeSessionIds = sessionService.activeSessionIds(userId);
+        return habitRepository.search(userId, effective, categoryId).stream()
                 .filter(habit -> !todayOnly || habit.isDueOn(today))
-                .map(habit -> HabitResponse.from(habit, today))
+                .map(habit -> HabitResponse.from(habit, today, activeSessionIds.get(habit.getId())))
                 .toList();
     }
 
@@ -98,7 +103,7 @@ public class HabitService {
 
     /**
      * Tạm dừng / tiếp tục / lưu trữ (US-04.4). Sai luật chuyển → 400 INVALID_STATE_TRANSITION.
-     * Khi có bảng phiên (T035), chuyển sang PAUSED/ARCHIVED phải huỷ phiên đang mở ở đây.
+     * Tạm dừng hoặc lưu trữ thì phiên đang mở bị huỷ theo trong cùng transaction.
      */
     @Transactional
     public HabitResponse changeStatus(Long habitId, HabitStatus newStatus) {
@@ -108,6 +113,9 @@ public class HabitService {
                     "Không thể chuyển thói quen từ " + habit.getStatus() + " sang " + newStatus + ".");
         }
         habit.changeStatus(newStatus);
+        if (newStatus != HabitStatus.ACTIVE) {
+            sessionService.closeOpenSession(habitId);
+        }
         return toResponse(habitRepository.saveAndFlush(habit));
     }
 
@@ -123,7 +131,7 @@ public class HabitService {
     }
 
     private HabitResponse toResponse(Habit habit) {
-        return HabitResponse.from(habit, today());
+        return HabitResponse.from(habit, today(), sessionService.activeSessionId(habit.getId()).orElse(null));
     }
 
     /** Ngày hôm nay theo múi giờ người dùng, không phải theo giờ máy chủ (ADR-0004). */

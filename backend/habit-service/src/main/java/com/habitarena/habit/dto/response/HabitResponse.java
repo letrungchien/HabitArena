@@ -11,10 +11,11 @@ import java.time.LocalDate;
 import java.util.Set;
 
 /**
- * Thói quen trả cho client (openapi: Habit). checkedInToday và activeSessionId (không bắt buộc trong
- * contract) được thêm khi có check-in (T039) và phiên (T036).
+ * Thói quen trả cho client (openapi: Habit). checkedInToday (không bắt buộc trong contract) được thêm khi có
+ * check-in (T039).
  *
- * @param dueToday thói quen ACTIVE có lịch hôm nay theo múi giờ người dùng
+ * @param dueToday        thói quen ACTIVE có lịch hôm nay theo múi giờ người dùng
+ * @param activeSessionId id phiên RUNNING/PAUSED còn hạn, null nếu không có
  */
 public record HabitResponse(
         Long id,
@@ -27,15 +28,16 @@ public record HabitResponse(
         int bestStreak,
         ScheduleResponse schedule,
         boolean dueToday,
+        Long activeSessionId,
         Instant createdAt,
         Instant updatedAt
 ) {
 
-    public static HabitResponse from(Habit habit, LocalDate today) {
+    public static HabitResponse from(Habit habit, LocalDate today, Long activeSessionId) {
         return new HabitResponse(habit.getId(), habit.getTitle(), CategoryResponse.from(habit.getCategory()),
                 habit.getUnit(), habit.getTargetValue(), habit.getStatus(),
                 habit.getCurrentStreak(), habit.getBestStreak(), ScheduleResponse.from(habit.getSchedule()),
-                habit.isDueOn(today), habit.getCreatedAt(), habit.getUpdatedAt());
+                habit.isDueOn(today), activeSessionId, habit.getCreatedAt(), habit.getUpdatedAt());
     }
 
     public record ScheduleResponse(FrequencyType frequencyType, Set<Weekday> daysOfWeek,
