@@ -27,6 +27,15 @@ public interface HabitRepository extends JpaRepository<Habit, Long> {
     @Query("SELECT h FROM Habit h WHERE h.id = :id")
     Optional<Habit> findByIdForUpdate(@Param("id") Long id);
 
+    /** Thói quen ACTIVE có current_streak > 0, kèm lịch lặp. Chuỗi có thể đã đứt, xem {@link Habit#currentStreakOn}. */
+    @Query("""
+            SELECT h FROM Habit h JOIN FETCH h.schedule
+            WHERE h.userId = :userId
+              AND h.status = com.habitarena.habit.entity.HabitStatus.ACTIVE
+              AND h.currentStreak > 0
+            """)
+    List<Habit> findActiveWithStreak(@Param("userId") Long userId);
+
     /** Thói quen của một người dùng, mới nhất trước. categoryId null = không lọc danh mục. */
     @Query("""
             SELECT h FROM Habit h JOIN FETCH h.category c JOIN FETCH h.schedule

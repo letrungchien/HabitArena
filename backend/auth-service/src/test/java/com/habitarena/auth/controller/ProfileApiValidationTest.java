@@ -8,6 +8,7 @@ import com.habitarena.auth.exception.ErrorCode;
 import com.habitarena.auth.service.AdminUserService;
 import com.habitarena.auth.service.AuthService;
 import com.habitarena.auth.service.ProfileService;
+import com.habitarena.auth.service.ReminderCandidateService;
 import com.habitarena.auth.support.TestJwt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,6 +58,8 @@ class ProfileApiValidationTest {
     private AdminUserService adminUserService;
     @MockitoBean
     private ProfileService profileService;
+    @MockitoBean
+    private ReminderCandidateService reminderCandidateService;
 
     @Autowired
     private MockMvc mockMvc;

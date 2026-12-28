@@ -151,6 +151,10 @@ Redis tắt thì `/actuator/health` báo `DOWN` nhưng `readiness` vẫn `UP` v�
 
 **Chuỗi và tỷ lệ hoàn thành (habit-service):** chuỗi đếm các ngày đến lịch đạt mục tiêu liên tiếp. Ngày không có lịch không làm đứt chuỗi, còn bỏ lỡ một ngày đến lịch thì chuỗi về 0. Cột `habits.current_streak` chỉ được cập nhật lúc check-in, nên khi đọc phải dùng `Habit.currentStreakOn` thay vì lấy thẳng giá trị trong cột. Tỷ lệ hoàn thành là số ngày đạt mục tiêu chia cho số ngày đến lịch trong 7 hoặc 30 ngày gần nhất, tính cả hôm nay.
 
+**Sự kiện Kafka:** habit-service phát event, challenge-service nhận. Message là JSON có `eventId`, `eventType`, `payloadVersion`, `occurredAtUtc` và `payload`; danh sách topic ở `infrastructure/kafka/README.md`. Event được ghi vào bảng `outbox_events` cùng transaction với dữ liệu nghiệp vụ, phần gửi từ bảng này lên Kafka làm ở T047. Consumer gặp lỗi tạm thời thì thử lại tới khi được, gặp message sai định dạng thì ghi log lỗi rồi bỏ qua.
+
+**Nhắc giữ chuỗi (habit-service):** job chạy mỗi 30 phút (`habitarena.reminder.cron`, giờ UTC), hỏi auth-service những người đang ở đúng giờ nhắc của họ, rồi ghi event nhắc cho từng thói quen đến lịch hôm nay, còn chuỗi và chưa check-in. `eventId` cố định `rem-{userId}-{habitId}-{ngày địa phương}` cùng `UNIQUE (event_id)` đảm bảo mỗi thói quen chỉ được nhắc một lần mỗi ngày.
+
 ## 7. Phân quyền
 
 **Vai trò tài khoản** chỉ có 2 giá trị (ADR-0002): `MEMBER` (mọi người dùng) và `SYSTEM_ADMIN` (quản trị hệ thống).

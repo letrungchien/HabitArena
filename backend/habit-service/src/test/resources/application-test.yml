@@ -2,6 +2,10 @@
 spring:
   cache:
     type: none
+  # Không tạo topic trên Kafka đang chạy ở máy; test Kafka tự bật lại với Kafka riêng
+  kafka:
+    admin:
+      auto-create: false
   autoconfigure:
     exclude:
       - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
@@ -25,3 +29,5 @@ habitarena:
   # Test tự gọi job, không để job chạy nền xen vào
   session:
     expiry-cron: "-"
+  reminder:
+    cron: "-"

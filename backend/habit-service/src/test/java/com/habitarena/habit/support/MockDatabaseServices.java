@@ -1,9 +1,11 @@
 package com.habitarena.habit.support;
 
+import com.habitarena.habit.event.OutboxWriter;
 import com.habitarena.habit.service.CategoryService;
 import com.habitarena.habit.service.CheckInService;
 import com.habitarena.habit.service.HabitService;
 import com.habitarena.habit.service.SessionService;
+import com.habitarena.habit.service.StreakReminderService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.lang.annotation.ElementType;
@@ -17,6 +19,7 @@ import java.lang.annotation.Target;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@MockitoBean(types = {CategoryService.class, CheckInService.class, HabitService.class, SessionService.class})
+@MockitoBean(types = {CategoryService.class, CheckInService.class, HabitService.class, SessionService.class,
+        StreakReminderService.class, OutboxWriter.class})
 public @interface MockDatabaseServices {
 }

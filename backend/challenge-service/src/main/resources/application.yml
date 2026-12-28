@@ -34,6 +34,16 @@ spring:
       password: ${REDIS_PASSWORD:}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      # group-id khai báo ở từng @KafkaListener (challenge-xp, challenge-notification)
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # Group mới đọc từ đầu topic để không sót event phát trước khi service chạy lần đầu
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      # Chỉ commit offset sau khi listener xử lý xong từng message (đã commit DB)
+      ack-mode: record
 
 habitarena:
   jwt:

@@ -10,6 +10,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.habitarena.auth.service.AdminUserService;
 import com.habitarena.auth.service.ProfileService;
+import com.habitarena.auth.service.ReminderCandidateService;
 import com.habitarena.auth.service.AuthService;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -35,6 +36,8 @@ class JwtSecurityTest {
     private AdminUserService adminUserService;
     @MockitoBean
     private ProfileService profileService;
+    @MockitoBean
+    private ReminderCandidateService reminderCandidateService;
 
     private static final String SECRET = "test-secret-key-for-unit-tests-only-0123456789";
     private static final String PROTECTED = "/api/v1/anything";

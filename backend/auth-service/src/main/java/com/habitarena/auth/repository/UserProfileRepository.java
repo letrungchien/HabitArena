@@ -1,8 +1,11 @@
 package com.habitarena.auth.repository;
 
+import com.habitarena.auth.dto.response.ReminderCandidate;
 import com.habitarena.auth.entity.UserProfile;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
@@ -17,4 +20,18 @@ public interface UserProfileRepository extends JpaRepository<UserProfile, Long> 
     Optional<UserProfile> findWithUserByUserId(Long userId);
 
     List<UserProfile> findByUserIdIn(Collection<Long> userIds);
+
+    /** Các múi giờ đang có người bật nhắc. */
+    @Query("SELECT DISTINCT p.timezoneIana FROM UserProfile p WHERE p.reminderEnabled = TRUE")
+    List<String> findTimezonesWithReminder();
+
+    /** Người dùng còn hoạt động, bật nhắc vào giờ này và ở một trong các múi giờ đã cho. */
+    @Query("""
+            SELECT new com.habitarena.auth.dto.response.ReminderCandidate(p.user.id, p.timezoneIana)
+            FROM UserProfile p
+            WHERE p.reminderEnabled = TRUE AND p.user.active = TRUE
+              AND p.timezoneIana IN :timezones AND p.reminderHour = :hour
+            """)
+    List<ReminderCandidate> findReminderCandidates(@Param("timezones") Collection<String> timezones,
+                                                   @Param("hour") int hour);
 }

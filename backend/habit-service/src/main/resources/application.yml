@@ -49,6 +49,20 @@ spring:
       timeout: 500ms
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      # Kafka tắt lúc khởi động thì chỉ ghi log lỗi, API vẫn chạy
+      operation-timeout: 10s
+    producer:
+      # Event là chuỗi JSON đã dựng sẵn trong outbox, key = userId
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        # Kafka lỗi thì báo sớm để bên gọi thử lại, không treo theo mặc định 60–120 giây
+        max.block.ms: 5000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 30000
 
 habitarena:
   jwt:
@@ -68,6 +82,9 @@ habitarena:
     max-duration: 4h
     # Mỗi phút quét và đóng phiên quá hạn; đặt "-" để tắt
     expiry-cron: "0 * * * * *"
+  reminder:
+    # Quét thói quen sắp mất chuỗi mỗi 30 phút (giờ UTC, ADR-0006); đặt "-" để tắt
+    cron: "0 0/30 * * * *"
 
 # Mỗi dòng log kèm correlationId để nối log từ Gateway tới các service
 logging:
