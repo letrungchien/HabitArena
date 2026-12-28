@@ -12,6 +12,8 @@ import com.habitarena.habit.exception.BusinessException;
 import com.habitarena.habit.exception.ErrorCode;
 import com.habitarena.habit.exception.ResourceNotFoundException;
 import com.habitarena.habit.repository.CategoryRepository;
+import com.habitarena.habit.repository.HabitCheckInRepository;
+import com.habitarena.habit.repository.HabitCheckInRepository.LastCompleted;
 import com.habitarena.habit.repository.HabitRepository;
 import com.habitarena.habit.security.AccessGuard;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Nghiệp vụ thói quen (US-04.1 → US-04.5). Người dùng và múi giờ luôn lấy từ JWT qua {@link AccessGuard};
@@ -37,14 +40,16 @@ public class HabitService {
 
     private final HabitRepository habitRepository;
     private final CategoryRepository categoryRepository;
+    private final HabitCheckInRepository checkInRepository;
     private final SessionService sessionService;
     private final AccessGuard accessGuard;
     private final Clock clock;
 
     public HabitService(HabitRepository habitRepository, CategoryRepository categoryRepository,
-                        SessionService sessionService, AccessGuard accessGuard, Clock clock) {
+                        HabitCheckInRepository checkInRepository, SessionService sessionService, AccessGuard accessGuard, Clock clock) {
         this.habitRepository = habitRepository;
         this.categoryRepository = categoryRepository;
+        this.checkInRepository = checkInRepository;
         this.sessionService = sessionService;
         this.accessGuard = accessGuard;
         this.clock = clock;
@@ -72,9 +77,13 @@ public class HabitService {
         LocalDate today = today();
         Long userId = accessGuard.currentUserId();
         Map<Long, Long> activeSessionIds = sessionService.activeSessionIds(userId);
+        Set<Long> checkedInToday = checkInRepository.findHabitIdsCheckedInOn(userId, today);
+        Map<Long, LocalDate> lastCompleted = checkInRepository.findLastCompletedDates(userId).stream()
+                .collect(Collectors.toMap(LastCompleted::getHabitId, LastCompleted::getLocalDate));
         return habitRepository.search(userId, effective, categoryId).stream()
                 .filter(habit -> !todayOnly || habit.isDueOn(today))
-                .map(habit -> HabitResponse.from(habit, today, activeSessionIds.get(habit.getId())))
+                .map(habit -> HabitResponse.from(habit, today, activeSessionIds.get(habit.getId()),
+                        checkedInToday.contains(habit.getId()), lastCompleted.get(habit.getId())))
                 .toList();
     }
 
@@ -132,7 +141,10 @@ public class HabitService {
     }
 
     private HabitResponse toResponse(Habit habit) {
-        return HabitResponse.from(habit, today(), sessionService.activeSessionId(habit.getId()).orElse(null));
+        LocalDate today = today();
+        return HabitResponse.from(habit, today, sessionService.activeSessionId(habit.getId()).orElse(null),
+                checkInRepository.existsByHabitIdAndLocalDate(habit.getId(), today),
+                checkInRepository.findLastCompletedDate(habit.getId()).orElse(null));
     }
 
     /** Ngày hôm nay theo múi giờ người dùng, không phải theo giờ máy chủ (ADR-0004). */

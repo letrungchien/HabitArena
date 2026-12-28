@@ -149,6 +149,8 @@ Redis tắt thì `/actuator/health` báo `DOWN` nhưng `readiness` vẫn `UP` v�
 
 **Check-in và ngày địa phương (habit-service):** ngày check-in (`local_date`) do server tính từ giờ UTC và múi giờ IANA trong JWT của người dùng, client không gửi ngày. Mọi chỗ cần "hôm nay" đều dùng `LocalDateResolver`. Mỗi thói quen có tối đa một check-in mỗi ngày địa phương, chặn bằng `UNIQUE (habit_id, local_date)` trong MySQL. Đổi múi giờ có hiệu lực từ access token kế tiếp và không làm thay đổi các check-in đã ghi.
 
+**Chuỗi và tỷ lệ hoàn thành (habit-service):** chuỗi đếm các ngày đến lịch đạt mục tiêu liên tiếp. Ngày không có lịch không làm đứt chuỗi, còn bỏ lỡ một ngày đến lịch thì chuỗi về 0. Cột `habits.current_streak` chỉ được cập nhật lúc check-in, nên khi đọc phải dùng `Habit.currentStreakOn` thay vì lấy thẳng giá trị trong cột. Tỷ lệ hoàn thành là số ngày đạt mục tiêu chia cho số ngày đến lịch trong 7 hoặc 30 ngày gần nhất, tính cả hôm nay.
+
 ## 7. Phân quyền
 
 **Vai trò tài khoản** chỉ có 2 giá trị (ADR-0002): `MEMBER` (mọi người dùng) và `SYSTEM_ADMIN` (quản trị hệ thống).

@@ -21,6 +21,10 @@ public interface HabitSessionRepository extends JpaRepository<HabitSession, Long
     @Query("SELECT s FROM HabitSession s WHERE s.id = :id")
     Optional<HabitSession> findByIdForUpdate(@Param("id") Long id);
 
+    /** Đọc không khoá để khoá được dòng thói quen trước dòng phiên. */
+    @Query("SELECT s.habitId FROM HabitSession s WHERE s.id = :id")
+    Optional<Long> findHabitIdById(@Param("id") Long id);
+
     /** Id phiên chưa kết thúc của thói quen, kể cả phiên đã quá hạn mà job chưa kịp đóng. */
     @Query("SELECT s.id FROM HabitSession s WHERE s.habitId = :habitId AND s.status IN :statuses")
     Optional<Long> findIdByHabitIdAndStatusIn(@Param("habitId") Long habitId,

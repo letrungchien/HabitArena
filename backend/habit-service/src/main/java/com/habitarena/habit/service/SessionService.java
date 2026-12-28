@@ -1,9 +1,13 @@
 package com.habitarena.habit.service;
 
 import com.habitarena.habit.config.SessionProperties;
+import com.habitarena.habit.dto.request.FinishSessionRequest;
+import com.habitarena.habit.dto.response.CheckInResultResponse;
 import com.habitarena.habit.dto.response.ErrorResponse.ErrorDetail;
+import com.habitarena.habit.dto.response.FinishSessionResponse;
 import com.habitarena.habit.dto.response.SessionResponse;
 import com.habitarena.habit.entity.Habit;
+import com.habitarena.habit.entity.HabitCheckIn;
 import com.habitarena.habit.entity.HabitSession;
 import com.habitarena.habit.entity.HabitStatus;
 import com.habitarena.habit.entity.SessionStatus;
@@ -14,6 +18,7 @@ import com.habitarena.habit.repository.HabitRepository;
 import com.habitarena.habit.repository.HabitSessionRepository;
 import com.habitarena.habit.security.AccessGuard;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -33,14 +38,16 @@ public class SessionService {
 
     private final HabitSessionRepository sessionRepository;
     private final HabitRepository habitRepository;
+    private final CheckInService checkInService;
     private final AccessGuard accessGuard;
     private final SessionProperties properties;
     private final Clock clock;
 
     public SessionService(HabitSessionRepository sessionRepository, HabitRepository habitRepository,
-                          AccessGuard accessGuard, SessionProperties properties, Clock clock) {
+                          CheckInService checkInService, AccessGuard accessGuard, SessionProperties properties, Clock clock) {
         this.sessionRepository = sessionRepository;
         this.habitRepository = habitRepository;
+        this.checkInService = checkInService;
         this.accessGuard = accessGuard;
         this.properties = properties;
         this.clock = clock;
@@ -93,12 +100,25 @@ public class SessionService {
         return SessionResponse.from(session, now);
     }
 
-    @Transactional
-    public SessionResponse finish(Long sessionId) {
+    /**
+     * Kết thúc phiên và check-in luôn nếu được yêu cầu (US-05.4). Hôm nay đã check-in hoặc không đến lịch thì phiên
+     * vẫn COMPLETED, chỉ báo lý do bỏ qua check-in. READ_COMMITTED vì habitId được đọc trước khi có khoá: mức mặc
+     * định của MySQL sẽ giữ ảnh chụp cũ và không thấy check-in của request vừa nhả khoá.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public FinishSessionResponse finish(Long sessionId, FinishSessionRequest request) {
+        Habit habit = request.autoCheckIn() ? lockHabitOf(sessionId) : null;
         Instant now = now();
         HabitSession session = lockForChange(sessionId, SessionStatus.COMPLETED, now);
         session.finish(now);
-        return SessionResponse.from(session, now);
+        SessionResponse finished = SessionResponse.from(session, now);
+        if (habit == null) {
+            return new FinishSessionResponse(finished, null, null);
+        }
+        HabitCheckIn checkIn = checkInService.newCheckIn(habit, sessionId, request.achievedValue(), request.note());
+        Optional<ErrorCode> blocker = checkInService.findBlocker(habit, checkIn);
+        CheckInResultResponse saved = blocker.isPresent() ? null : checkInService.save(habit, checkIn);
+        return new FinishSessionResponse(finished, saved, blocker.orElse(null));
     }
 
     @Transactional
@@ -143,6 +163,11 @@ public class SessionService {
         return ids.isEmpty() ? 0 : sessionRepository.expireByIds(ids, SessionStatus.OPEN);
     }
 
+    private Habit lockHabitOf(Long sessionId) {
+        Long habitId = sessionRepository.findHabitIdById(sessionId).orElseThrow(SessionService::sessionNotFound);
+        return requireOwned(habitRepository.findByIdForUpdate(habitId));
+    }
+
     private Optional<HabitSession> findActive(Long habitId, Instant now) {
         return sessionRepository.findByHabitIdAndStatusInAndExpiresAtGreaterThanEqual(
                 habitId, SessionStatus.OPEN, now);
@@ -171,7 +196,7 @@ public class SessionService {
 
     private HabitSession lockOwned(Long sessionId) {
         HabitSession session = sessionRepository.findByIdForUpdate(sessionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiên."));
+                .orElseThrow(SessionService::sessionNotFound);
         accessGuard.requireOwner(session.getUserId());
         return session;
     }
@@ -181,6 +206,10 @@ public class SessionService {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION,
                     "Không thể chuyển phiên từ " + session.getStatus() + " sang " + next + ".");
         }
+    }
+
+    private static ResourceNotFoundException sessionNotFound() {
+        return new ResourceNotFoundException("Không tìm thấy phiên.");
     }
 
     private Habit requireOwned(Optional<Habit> found) {

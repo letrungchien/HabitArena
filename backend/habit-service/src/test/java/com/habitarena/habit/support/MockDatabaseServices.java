@@ -1,6 +1,7 @@
 package com.habitarena.habit.support;
 
 import com.habitarena.habit.service.CategoryService;
+import com.habitarena.habit.service.CheckInService;
 import com.habitarena.habit.service.HabitService;
 import com.habitarena.habit.service.SessionService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -16,6 +17,6 @@ import java.lang.annotation.Target;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@MockitoBean(types = {CategoryService.class, HabitService.class, SessionService.class})
+@MockitoBean(types = {CategoryService.class, CheckInService.class, HabitService.class, SessionService.class})
 public @interface MockDatabaseServices {
 }

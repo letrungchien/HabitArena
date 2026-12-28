@@ -3,12 +3,10 @@ package com.habitarena.habit.controller;
 import com.habitarena.habit.config.CorrelationIdFilter;
 import com.habitarena.habit.dto.request.FinishSessionRequest;
 import com.habitarena.habit.dto.response.ApiResponse;
-import com.habitarena.habit.dto.response.ErrorResponse.ErrorDetail;
 import com.habitarena.habit.dto.response.FinishSessionResponse;
 import com.habitarena.habit.dto.response.SessionResponse;
-import com.habitarena.habit.exception.BusinessException;
-import com.habitarena.habit.exception.ErrorCode;
 import com.habitarena.habit.service.SessionService;
+import jakarta.validation.Valid;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,8 +17,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 /** Nhóm API phiên bấm giờ (openapi tag Sessions). Quyền sở hữu được kiểm tra trong {@link SessionService}. */
 @RestController
@@ -59,13 +55,9 @@ public class SessionController {
 
     @PostMapping("/sessions/{sessionId}/finish")
     public ApiResponse<FinishSessionResponse> finishSession(
-            @PathVariable Long sessionId, @RequestBody(required = false) FinishSessionRequest request) {
-        // Chưa có API check-in (T039): báo rõ thay vì chốt phiên mà âm thầm không check-in
-        if (request != null && request.autoCheckIn()) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Chưa hỗ trợ tự động check-in khi kết thúc phiên.",
-                    List.of(new ErrorDetail("autoCheckIn", "chưa được hỗ trợ")));
-        }
-        return ok(new FinishSessionResponse(sessionService.finish(sessionId)));
+            @PathVariable Long sessionId, @Valid @RequestBody(required = false) FinishSessionRequest request) {
+        return ok(sessionService.finish(sessionId,
+                request == null ? FinishSessionRequest.WITHOUT_CHECK_IN : request));
     }
 
     @PostMapping("/sessions/{sessionId}/cancel")

@@ -65,6 +65,16 @@ public class HabitSchedule extends BaseEntity {
                 && (daysOfWeekMask & Weekday.of(date).bit()) != 0;
     }
 
+    /** Có ngày đến lịch nào nằm giữa hai ngày này không, không tính hai đầu. */
+    boolean hasDueDateBetween(LocalDate after, LocalDate before) {
+        for (LocalDate date = after.plusDays(1); date.isBefore(before); date = date.plusDays(1)) {
+            if (isDueOn(date)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public FrequencyType getFrequencyType() {
         return frequencyType;
     }

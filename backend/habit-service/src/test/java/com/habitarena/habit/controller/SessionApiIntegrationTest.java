@@ -314,12 +314,14 @@ class SessionApiIntegrationTest {
     }
 
     @Test
-    void autoCheckInIsRejectedWithoutClosingSession() throws Exception {
+    void invalidFinishBodyDoesNotCloseSession() throws Exception {
         long id = start();
-        expectError(finishWithBody(id, "{\"autoCheckIn\": true}"), 400, "VALIDATION_ERROR");
         expectError(finishWithBody(id, "{\"autoCheckIn\": \"có\"}"), 400, "VALIDATION_ERROR");
+        expectError(finishWithBody(id, "{\"autoCheckIn\": true, \"achievedValue\": 0}"), 400, "VALIDATION_ERROR");
         assertThat(statusOf(id)).isEqualTo("RUNNING");
-        finishWithBody(id, "{\"autoCheckIn\": false}").andExpect(status().isOk());
+        finishWithBody(id, "{\"autoCheckIn\": false}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.checkIn").value(nullValue()))
+                .andExpect(jsonPath("$.data.checkInSkippedReason").value(nullValue()));
     }
 
     // ---------------------------------------------------------------- Hỗ trợ

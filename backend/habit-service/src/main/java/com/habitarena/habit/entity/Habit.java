@@ -12,6 +12,7 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Bảng habits. user_id là tham chiếu logic tới auth_db.users.id (không có khoá ngoại xuyên database),
@@ -41,7 +42,10 @@ public class Habit extends AuditableEntity {
     @Column(nullable = false, length = 20, columnDefinition = "VARCHAR(20)")
     private HabitStatus status = HabitStatus.ACTIVE;
 
-    /** Giá trị dẫn xuất, chỉ cập nhật trong transaction check-in (T039). */
+    /**
+     * Chuỗi tính tới check-in đạt mục tiêu gần nhất, chỉ cập nhật trong transaction check-in. Bỏ lỡ một ngày thì
+     * cột này chưa đổi, nên khi hiển thị phải dùng {@link #currentStreakOn}.
+     */
     @Column(name = "current_streak", nullable = false)
     private int currentStreak;
 
@@ -89,6 +93,7 @@ public class Habit extends AuditableEntity {
         return status;
     }
 
+    /** Giá trị đã lưu, có thể cũ; xem {@link #currentStreakOn}. */
     public int getCurrentStreak() {
         return currentStreak;
     }
@@ -118,5 +123,38 @@ public class Habit extends AuditableEntity {
     /** Cần thực hiện vào ngày này: đang ACTIVE và lịch rơi vào ngày đó. */
     public boolean isDueOn(LocalDate date) {
         return status == HabitStatus.ACTIVE && schedule.isDueOn(date);
+    }
+
+    /**
+     * Chuỗi hiện tại (US-06.3): về 0 khi đã bỏ lỡ một ngày đến lịch. Hôm nay chưa check-in thì chưa tính là bỏ lỡ.
+     *
+     * @param lastCompleted ngày gần nhất đạt mục tiêu, null nếu chưa có
+     */
+    public int currentStreakOn(LocalDate today, LocalDate lastCompleted) {
+        return lastCompleted == null || schedule.hasDueDateBetween(lastCompleted, today) ? 0 : currentStreak;
+    }
+
+    /** Cộng thêm ngày vừa đạt mục tiêu. lastCompleted là ngày đạt gần nhất trước đó, không sau date. */
+    public void extendStreak(LocalDate date, LocalDate lastCompleted) {
+        setStreak(currentStreakOn(date, lastCompleted) + 1);
+    }
+
+    /** Đếm lại từ lịch sử, dùng khi check-in được chèn vào trước check-in gần nhất. */
+    public void recountStreak(List<LocalDate> completedNewestFirst) {
+        int streak = 0;
+        LocalDate later = null;
+        for (LocalDate date : completedNewestFirst) {
+            if (later != null && schedule.hasDueDateBetween(date, later)) {
+                break;
+            }
+            streak++;
+            later = date;
+        }
+        setStreak(streak);
+    }
+
+    private void setStreak(int streak) {
+        currentStreak = streak;
+        bestStreak = Math.max(bestStreak, streak);
     }
 }
