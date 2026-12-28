@@ -1,4 +1,4 @@
-import type { HabitIconName, HabitTone } from "@/types/today";
+import type { HabitTone } from "@/types/today";
 
 /** Icon nét (stroke) cho màn Hôm nay, vẽ bằng SVG để không phụ thuộc thư viện ngoài. */
 const PATHS: Record<string, React.ReactNode> = {
@@ -55,7 +55,7 @@ const PATHS: Record<string, React.ReactNode> = {
   ),
 };
 
-export type TodayIconName = HabitIconName | keyof typeof PATHS;
+export type TodayIconName = keyof typeof PATHS;
 
 export function TodayIcon({
   name,
@@ -79,6 +79,18 @@ export function TodayIcon({
     >
       {PATHS[name] ?? PATHS.default}
     </svg>
+  );
+}
+
+/** Đánh dấu phần đang hiện dữ liệu mẫu vì chưa có API. */
+export function SampleBadge({ className = "bg-slate-100 text-slate-600" }: { className?: string }) {
+  return (
+    <span
+      title="Dữ liệu mẫu, sẽ thay bằng số liệu thật khi tính năng hoàn thành"
+      className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${className}`}
+    >
+      Mẫu
+    </span>
   );
 }
 

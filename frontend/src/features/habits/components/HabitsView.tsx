@@ -5,6 +5,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { HabitCard } from "@/features/habits/components/HabitCard";
 import { HabitForm } from "@/features/habits/components/HabitForm";
+import { ProgressDialog } from "@/features/habits/components/ProgressDialog";
 import { todayIn } from "@/features/habits/schedule";
 import { detectBrowserTimezone } from "@/features/profile/timezones";
 import { toApiError } from "@/lib/api";
@@ -33,7 +34,8 @@ interface PageData {
 type OpenDialog =
   | { type: "create" }
   | { type: "edit"; habit: Habit }
-  | { type: "archive"; habit: Habit };
+  | { type: "archive"; habit: Habit }
+  | { type: "progress"; habit: Habit };
 
 /** Bỏ dấu và chữ hoa để gõ "doc sach" cũng tìm được "Đọc sách". */
 function searchable(text: string): string {
@@ -267,6 +269,7 @@ export function HabitsView({ openCreate = false }: { openCreate?: boolean }) {
                     onEdit={(h) => setDialog({ type: "edit", habit: h })}
                     onChangeStatus={handleChangeStatus}
                     onArchive={(h) => setDialog({ type: "archive", habit: h })}
+                    onShowProgress={(h) => setDialog({ type: "progress", habit: h })}
                   />
                 </li>
               ))}
@@ -284,6 +287,7 @@ export function HabitsView({ openCreate = false }: { openCreate?: boolean }) {
           onSaved={handleSaved}
         />
       )}
+      {dialog?.type === "progress" && <ProgressDialog habit={dialog.habit} onClose={closeDialog} />}
       {dialog?.type === "archive" && (
         <ArchiveDialog
           habit={dialog.habit}

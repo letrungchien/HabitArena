@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { TodayIcon } from "@/features/today/components/TodayIcons";
+import { SampleBadge, TodayIcon } from "@/features/today/components/TodayIcons";
 import type { ActiveChallenge, CoachTip } from "@/types/today";
 
 /** Thẻ "Thử thách đang tham gia": tiến độ, số người, XP thưởng và hạng của mình. */
@@ -12,7 +12,7 @@ export function ChallengesCard({ challenges }: { challenges: ActiveChallenge[] }
     >
       <div className="flex items-center justify-between gap-3">
         <h2 id="today-challenges-title" className="text-lg font-bold leading-snug text-slate-900">
-          Thử thách đang tham gia
+          Thử thách đang tham gia <SampleBadge className="bg-slate-100 align-middle text-slate-600" />
         </h2>
         <Link
           href="/challenges"
@@ -84,7 +84,7 @@ export function ChallengesCard({ challenges }: { challenges: ActiveChallenge[] }
 }
 
 /** Gợi ý từ AI Coach dựa trên khung giờ người dùng hay hoàn thành thói quen. */
-export function CoachCard({ tip, streak }: { tip: CoachTip; streak: number }) {
+export function CoachCard({ tip }: { tip: CoachTip }) {
   return (
     <section
       aria-labelledby="today-coach-title"
@@ -103,6 +103,7 @@ export function CoachCard({ tip, streak }: { tip: CoachTip; streak: number }) {
           <h2 id="today-coach-title" className="flex items-center gap-1.5 text-lg font-bold text-slate-900">
             Gợi ý từ AI Coach
             <TodayIcon name="sparkle" className="size-4 text-amber-500" />
+            <SampleBadge />
           </h2>
           <p className="text-sm text-slate-500">Cá nhân hoá theo nhịp sinh hoạt</p>
         </div>
@@ -114,8 +115,7 @@ export function CoachCard({ tip, streak }: { tip: CoachTip; streak: number }) {
         <strong className="text-slate-900">
           {tip.windowStart} – {tip.windowEnd}
         </strong>
-        . Hãy bật phiên tập trung {tip.focusMinutes} phút
-        {streak > 0 ? ` để giữ chuỗi ${streak} ngày nhé!` : " để bắt đầu chuỗi mới nhé!"}
+        . Hãy bật phiên tập trung {tip.focusMinutes} phút để giữ nhịp nhé!
       </p>
 
       <Link

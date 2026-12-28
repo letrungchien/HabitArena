@@ -34,6 +34,10 @@ export interface Habit {
   schedule: HabitSchedule;
   /** ACTIVE và có lịch hôm nay theo múi giờ người dùng */
   dueToday: boolean;
+  /** Đã check-in trong ngày địa phương hôm nay, kể cả chưa đạt mục tiêu */
+  checkedInToday: boolean;
+  /** Id phiên đang chạy hoặc tạm dừng, null nếu không có */
+  activeSessionId: number | null;
   createdAt: string;
   updatedAt: string;
 }

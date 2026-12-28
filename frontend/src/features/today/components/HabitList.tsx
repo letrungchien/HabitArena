@@ -8,13 +8,21 @@ interface HabitListProps {
   atRiskId: number | null;
   /** Id thói quen đang gửi check-in */
   pendingId: number | null;
-  /** XP vừa nhận theo từng thói quen, để hiện "+XP" bay lên */
-  xpBursts: Record<number, number>;
+  /** Chuỗi mới của thói quen vừa check-in, để hiện "🔥" bay lên */
+  streakBursts: Record<number, number>;
   onCheckIn: (habit: TodayHabit) => void;
+  onShowProgress: (habit: TodayHabit) => void;
 }
 
 /** Danh sách thói quen đến lịch hôm nay; chưa làm xếp trước, đã xong xuống cuối. */
-export function HabitList({ habits, atRiskId, pendingId, xpBursts, onCheckIn }: HabitListProps) {
+export function HabitList({
+  habits,
+  atRiskId,
+  pendingId,
+  streakBursts,
+  onCheckIn,
+  onShowProgress,
+}: HabitListProps) {
   const sorted = [...habits].sort((a, b) => Number(a.checkedInToday) - Number(b.checkedInToday));
 
   return (
@@ -45,8 +53,9 @@ export function HabitList({ habits, atRiskId, pendingId, xpBursts, onCheckIn }: 
                 habit={habit}
                 atRisk={habit.id === atRiskId}
                 pending={habit.id === pendingId}
-                xpBurst={xpBursts[habit.id]}
+                streakBurst={streakBursts[habit.id]}
                 onCheckIn={onCheckIn}
+                onShowProgress={onShowProgress}
               />
             </li>
           ))}
@@ -60,19 +69,23 @@ function HabitRow({
   habit,
   atRisk,
   pending,
-  xpBurst,
+  streakBurst,
   onCheckIn,
+  onShowProgress,
 }: {
   habit: TodayHabit;
   atRisk: boolean;
   pending: boolean;
-  xpBurst?: number;
+  streakBurst?: number;
   onCheckIn: (habit: TodayHabit) => void;
+  onShowProgress: (habit: TodayHabit) => void;
 }) {
   const done = habit.checkedInToday;
+  const sessionLabel = habit.activeSessionId !== null ? "Tiếp tục phiên" : "Bắt đầu phiên";
   const pct = Math.min(100, Math.round((habit.currentValue / habit.targetValue) * 100));
-  const barColor = done ? "bg-emerald-500" : atRisk ? "bg-red-500" : "bg-primary-500";
-  const valueColor = done ? "text-emerald-700" : atRisk ? "text-red-600" : "text-slate-600";
+  const partial = done && !habit.completedToday;
+  const barColor = partial ? "bg-amber-500" : done ? "bg-emerald-500" : atRisk ? "bg-red-500" : "bg-primary-500";
+  const valueColor = partial ? "text-amber-700" : done ? "text-emerald-700" : atRisk ? "text-red-600" : "text-slate-600";
 
   return (
     <div
@@ -92,10 +105,16 @@ function HabitRow({
             {habit.title}
             <span className="text-slate-500"> · {habit.targetValue} {habit.unit}</span>
           </h3>
-          <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-700 ring-1 ring-orange-100">
+          <button
+            type="button"
+            onClick={() => onShowProgress(habit)}
+            aria-label={`Chuỗi ${habit.currentStreak} ngày, xem tiến độ ${habit.title}`}
+            title="Xem tiến độ"
+            className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-700 ring-1 ring-orange-100 hover:bg-orange-100"
+          >
             <span aria-hidden="true">🔥</span>
             {habit.currentStreak} ngày
-          </span>
+          </button>
         </div>
         <div className="mt-2 flex items-center gap-3">
           <div
@@ -112,19 +131,19 @@ function HabitRow({
             />
           </div>
           <span className={`shrink-0 text-sm font-medium ${valueColor}`}>
-            {done ? "Hoàn thành" : `${habit.currentValue}/${habit.targetValue} ${habit.unit}`}
+            {done && !partial ? "Hoàn thành" : `${habit.currentValue}/${habit.targetValue} ${habit.unit}`}
           </span>
         </div>
       </div>
 
-      {habit.sessionBased && !done && (
+      {(habit.activeSessionId !== null || (habit.sessionBased && !done)) && (
         <Link
           href={`/habits/${habit.id}/session`}
-          aria-label={`Bắt đầu phiên ${habit.title}`}
+          aria-label={`${sessionLabel} ${habit.title}`}
           className="inline-flex shrink-0 items-center gap-2 rounded-[12px] bg-primary-50 px-3 py-2.5 text-sm font-semibold text-primary-700 transition hover:bg-primary-100 sm:px-4"
         >
           <TodayIcon name="play" className="size-4" strokeWidth={2.2} />
-          <span className="hidden sm:inline">Bắt đầu phiên</span>
+          <span className="hidden sm:inline">{sessionLabel}</span>
         </Link>
       )}
 
@@ -144,13 +163,13 @@ function HabitRow({
         >
           <TodayIcon name="check" className="size-5.5" strokeWidth={2.6} />
         </button>
-        {xpBurst !== undefined && (
+        {streakBurst !== undefined && (
           <span
-            key={xpBurst}
+            key={streakBurst}
             aria-hidden="true"
             className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-orange-500 px-2 py-0.5 text-xs font-bold text-white opacity-0 shadow motion-safe:animate-xp-float"
           >
-            +{xpBurst} XP
+            🔥 {streakBurst} ngày
           </span>
         )}
       </div>
@@ -162,7 +181,7 @@ function EmptyHabits() {
   return (
     <div className="rounded-[16px] border border-dashed border-slate-300 bg-white p-8 text-center">
       <p className="text-lg font-semibold text-slate-900">Hôm nay chưa có thói quen nào đến lịch</p>
-      <p className="mt-1 text-slate-600">Tạo thói quen đầu tiên để bắt đầu chuỗi và nhận XP.</p>
+      <p className="mt-1 text-slate-600">Tạo thói quen đầu tiên để bắt đầu chuỗi.</p>
       <Link
         href="/habits/new"
         className="mt-5 inline-flex rounded-[12px] bg-primary-600 px-5 py-3 font-semibold text-white hover:bg-primary-700"

@@ -1,25 +1,8 @@
+import Link from "next/link";
+import { lookOf } from "@/features/habits/look";
 import { formatDays, periodNote } from "@/features/habits/schedule";
-import { TONE_TILE, TodayIcon, type TodayIconName } from "@/features/today/components/TodayIcons";
-import type { Category, Habit, HabitStatus } from "@/types/habit";
-import type { HabitTone } from "@/types/today";
-
-interface CategoryLook {
-  icon: TodayIconName;
-  tone: HabitTone;
-}
-
-/** Category.icon (dữ liệu V2 của habit-service) → icon và màu; danh mục lạ dùng mặc định. */
-const CATEGORY_LOOK: Record<string, CategoryLook> = {
-  dumbbell: { icon: "dumbbell", tone: "emerald" },
-  "book-open": { icon: "book", tone: "indigo" },
-  briefcase: { icon: "briefcase", tone: "amber" },
-  sparkles: { icon: "sparkle", tone: "rose" },
-  languages: { icon: "language", tone: "sky" },
-};
-
-function lookOf(category: Category): CategoryLook {
-  return CATEGORY_LOOK[category.icon ?? ""] ?? { icon: "default", tone: "indigo" };
-}
+import { TONE_TILE, TodayIcon } from "@/features/today/components/TodayIcons";
+import type { Habit, HabitStatus } from "@/types/habit";
 
 interface HabitCardProps {
   habit: Habit;
@@ -30,10 +13,19 @@ interface HabitCardProps {
   onEdit: (habit: Habit) => void;
   onChangeStatus: (habit: Habit, status: HabitStatus) => void;
   onArchive: (habit: Habit) => void;
+  onShowProgress: (habit: Habit) => void;
 }
 
 /** Một thói quen trong danh sách quản lý: mục tiêu, lịch, chuỗi và các thao tác theo trạng thái. */
-export function HabitCard({ habit, today, pending, onEdit, onChangeStatus, onArchive }: HabitCardProps) {
+export function HabitCard({
+  habit,
+  today,
+  pending,
+  onEdit,
+  onChangeStatus,
+  onArchive,
+  onShowProgress,
+}: HabitCardProps) {
   const look = lookOf(habit.category);
   const active = habit.status === "ACTIVE";
   const note = periodNote(habit.schedule, today);
@@ -84,6 +76,16 @@ export function HabitCard({ habit, today, pending, onEdit, onChangeStatus, onArc
             <span className="font-normal"> · kỷ lục {habit.bestStreak}</span>
           </span>
         </span>
+        {active && (
+          <Link
+            href={`/habits/${habit.id}/session`}
+            aria-label={`${habit.activeSessionId !== null ? "Tiếp tục phiên" : "Bắt đầu phiên"} ${habit.title}`}
+            className="rounded-[10px] bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+          >
+            {habit.activeSessionId !== null ? "Tiếp tục phiên" : "Bắt đầu phiên"}
+          </Link>
+        )}
+        <ActionButton label="Tiến độ" habit={habit} disabled={false} onClick={() => onShowProgress(habit)} />
         {habit.status !== "ARCHIVED" && (
           <>
             <ActionButton label="Chỉnh sửa" habit={habit} disabled={pending} onClick={() => onEdit(habit)} primary />

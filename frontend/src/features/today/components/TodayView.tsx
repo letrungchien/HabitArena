@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { ProgressDialog } from "@/features/habits/components/ProgressDialog";
+import { todayIn } from "@/features/habits/schedule";
 import { detectBrowserTimezone } from "@/features/profile/timezones";
 import { HabitList } from "@/features/today/components/HabitList";
 import { ChallengesCard, CoachCard } from "@/features/today/components/SidePanels";
@@ -17,16 +19,16 @@ import {
   useNow,
 } from "@/features/today/time";
 import { toApiError } from "@/lib/api";
+import { checkInToday } from "@/services/check-in.service";
 import { getMyProfile } from "@/services/profile.service";
-import { checkInToday, getTodayOverview } from "@/services/today.service";
+import { getTodayOverview } from "@/services/today.service";
 import type { TodayHabit, TodayOverview } from "@/types/today";
 
 /**
  * Màn hình Hôm nay (T031): lời chào theo giờ địa phương, tiến độ ngày, cảnh báo sắp mất chuỗi,
  * danh sách thói quen đến lịch với check-in 1 chạm, thử thách đang tham gia và gợi ý AI Coach.
  *
- * Tên và múi giờ lấy từ phiên đăng nhập / Hồ sơ thật; phần thói quen, thử thách hiện là
- * dữ liệu mẫu trong today.service.ts cho tới khi habit-service và challenge-service có API.
+ * Thói quen, chuỗi và tỷ lệ hoàn thành là dữ liệu thật; phần còn mẫu xem today.service.ts.
  */
 export function TodayView() {
   const { user } = useAuth();
@@ -38,7 +40,8 @@ export function TodayView() {
   const [timezone, setTimezone] = useState<string | null>(null);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<number | null>(null);
-  const [xpBursts, setXpBursts] = useState<Record<number, number>>({});
+  const [streakBursts, setStreakBursts] = useState<Record<number, number>>({});
+  const [progressOf, setProgressOf] = useState<TodayHabit | null>(null);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -61,9 +64,22 @@ export function TodayView() {
   }, [load]);
 
   const tz = timezone ?? detectBrowserTimezone();
+
+  // Qua nửa đêm khi trang vẫn mở: danh sách và check-in là của ngày hôm trước, phải tải lại
+  const today = todayIn(tz);
+  const shownDay = useRef<{ tz: string; today: string } | null>(null);
+  useEffect(() => {
+    const previous = shownDay.current;
+    shownDay.current = { tz, today };
+    if (previous && previous.tz === tz && previous.today !== today) {
+      setStreakBursts({});
+      void load();
+    }
+  }, [tz, today, load]);
+
   const habits = useMemo(() => overview?.habits ?? [], [overview]);
   const doneCount = habits.filter((h) => h.checkedInToday).length;
-  const allDone = habits.length > 0 && doneCount === habits.length;
+  const allDone = habits.length > 0 && habits.every((h) => h.completedToday);
 
   /** Thói quen chưa check-in có chuỗi dài nhất → dễ tiếc nhất nếu mất. */
   const atRisk = useMemo(
@@ -79,53 +95,41 @@ export function TodayView() {
       if (habit.checkedInToday || pendingId !== null) return;
       setPendingId(habit.id);
       try {
-        const result = await checkInToday(habit);
-        setOverview((prev) => {
-          if (!prev) return prev;
-          const habitsNext = prev.habits.map((h) =>
-            h.id === habit.id
-              ? {
-                  ...h,
-                  checkedInToday: true,
-                  currentValue: Math.max(h.currentValue, h.targetValue),
-                  currentStreak: result.currentStreak,
-                }
-              : h,
-          );
-          let { level, totalXp, levelStartXp, nextLevelXp } = prev.level;
-          totalXp += result.xpGained;
-          while (totalXp >= nextLevelXp) {
-            level += 1;
-            const span = nextLevelXp - levelStartXp;
-            levelStartXp = nextLevelXp;
-            nextLevelXp += span;
-          }
-          return {
-            ...prev,
-            habits: habitsNext,
-            stats: {
-              ...prev.stats,
-              weeklyXp: prev.stats.weeklyXp + result.xpGained,
-              bestStreak: Math.max(prev.stats.bestStreak, result.currentStreak),
+        const result = await checkInToday(habit.id);
+        setOverview(
+          (prev) =>
+            prev && {
+              ...prev,
+              habits: prev.habits.map((h) =>
+                h.id === habit.id
+                  ? {
+                      ...h,
+                      checkedInToday: true,
+                      completedToday: result.completed,
+                      currentValue: result.achievedValue,
+                      currentStreak: result.currentStreak,
+                    }
+                  : h,
+              ),
             },
-            level: { level, totalXp, levelStartXp, nextLevelXp },
-          };
-        });
-        setXpBursts((prev) => ({ ...prev, [habit.id]: result.xpGained }));
-        show(
-          "success",
-          `Đã check-in “${habit.title}” · chuỗi ${result.currentStreak} ngày 🔥 +${result.xpGained} XP`,
         );
+        setStreakBursts((prev) => ({ ...prev, [habit.id]: result.currentStreak }));
+        show("success", `Đã check-in “${habit.title}” · chuỗi ${result.currentStreak} ngày 🔥`);
+        // Cập nhật các thẻ số liệu; lỗi thì giữ số cũ vì check-in đã thành công
+        getTodayOverview().then(setOverview, () => undefined);
       } catch (err) {
-        show("error", toApiError(err).message);
+        const error = toApiError(err);
+        show("error", error.message);
+        // Đã check-in ở nơi khác, đổi lịch hoặc tạm dừng: tải lại cho khớp server
+        if (["CHECKIN_ALREADY_EXISTS", "HABIT_NOT_DUE_TODAY", "HABIT_NOT_ACTIVE"].includes(error.code)) void load();
       } finally {
         setPendingId(null);
       }
     },
-    [pendingId, show],
+    [pendingId, show, load],
   );
 
-  if (loadError) {
+  if (loadError && !overview) {
     return (
       <section className="rounded-[var(--radius-card)] border border-red-200 bg-white p-8 text-center">
         <p className="text-lg font-semibold text-slate-900">Không tải được dữ liệu hôm nay</p>
@@ -159,7 +163,7 @@ export function TodayView() {
         totalCount={habits.length}
       />
 
-      <StatCards stats={overview.stats} doneCount={doneCount} totalCount={habits.length} />
+      <StatCards stats={overview.stats} xp={overview.xp} doneCount={doneCount} totalCount={habits.length} />
 
       <StreakAlert
         habit={atRisk}
@@ -175,21 +179,18 @@ export function TodayView() {
             habits={habits}
             atRiskId={atRisk?.id ?? null}
             pendingId={pendingId}
-            xpBursts={xpBursts}
+            streakBursts={streakBursts}
             onCheckIn={handleCheckIn}
+            onShowProgress={setProgressOf}
           />
         </div>
         <div className="min-w-0 space-y-6">
           <ChallengesCard challenges={overview.challenges} />
-          {overview.coachTip && (
-            <CoachCard
-              tip={overview.coachTip}
-              streak={habits.find((h) => h.id === overview.coachTip?.habitId)?.currentStreak ?? 0}
-            />
-          )}
+          {overview.coachTip && <CoachCard tip={overview.coachTip} />}
         </div>
       </div>
 
+      {progressOf && <ProgressDialog habit={progressOf} onClose={() => setProgressOf(null)} />}
       <Toast toast={toast} onDismiss={dismiss} />
     </div>
   );

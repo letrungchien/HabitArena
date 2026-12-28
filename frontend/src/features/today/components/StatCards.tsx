@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { TodayIcon, type TodayIconName } from "@/features/today/components/TodayIcons";
-import type { TodayStats } from "@/types/today";
+import { SampleBadge, TodayIcon, type TodayIconName } from "@/features/today/components/TodayIcons";
+import type { TodayStats, WeeklyXp } from "@/types/today";
 
 interface StatCardsProps {
   stats: TodayStats;
+  xp: WeeklyXp;
   doneCount: number;
   totalCount: number;
 }
 
 /** Hàng 4 thẻ số liệu: tiến độ hôm nay, chuỗi dài nhất, XP tuần, tỷ lệ hoàn thành 7 ngày. */
-export function StatCards({ stats, doneCount, totalCount }: StatCardsProps) {
+export function StatCards({ stats, xp, doneCount, totalCount }: StatCardsProps) {
   const ratio = totalCount > 0 ? doneCount / totalCount : 0;
   const pct = Math.round(ratio * 100);
 
@@ -41,21 +42,21 @@ export function StatCards({ stats, doneCount, totalCount }: StatCardsProps) {
           {stats.bestStreak} ngày
         </p>
         <p className="mt-1 text-sm leading-snug text-slate-500">
-          {stats.bestStreakIsRecord ? "Kỷ lục cá nhân mới" : "Cố lên để phá kỷ lục"}
+          {stats.bestStreakIsRecord ? "Bằng kỷ lục cá nhân" : "Cố lên để phá kỷ lục"}
         </p>
       </StatCard>
 
       <StatCard index={2} label="XP tuần này" icon="bolt" iconClass="bg-primary-50 text-primary-600">
         <p className="text-2xl font-extrabold text-slate-900 sm:text-[30px]">
-          +{stats.weeklyXp.toLocaleString("vi-VN")}
+          +{xp.amount.toLocaleString("vi-VN")} <SampleBadge className="bg-slate-100 align-middle text-slate-600" />
         </p>
         <p
           className={`mt-1 text-sm leading-snug font-medium ${
-            stats.weeklyXpChangePct >= 0 ? "text-streak" : "text-slate-500"
+            xp.changePct >= 0 ? "text-streak" : "text-slate-500"
           }`}
         >
-          {stats.weeklyXpChangePct >= 0 ? "+" : ""}
-          {stats.weeklyXpChangePct}% so với tuần trước
+          {xp.changePct >= 0 ? "+" : ""}
+          {xp.changePct}% so với tuần trước
         </p>
       </StatCard>
 
@@ -69,7 +70,7 @@ export function StatCards({ stats, doneCount, totalCount }: StatCardsProps) {
           {Math.round(stats.completionRate7d * 100)}%
         </p>
         <p className="mt-1 text-sm leading-snug font-medium text-emerald-600">
-          Ổn định {stats.completedDays7d}/7 ngày
+          Xong hết {stats.completedDays7d}/7 ngày
         </p>
       </StatCard>
     </div>

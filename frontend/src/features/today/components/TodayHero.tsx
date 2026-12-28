@@ -1,5 +1,5 @@
 import { prettyTimezone } from "@/features/profile/timezones";
-import { TodayIcon } from "@/features/today/components/TodayIcons";
+import { SampleBadge, TodayIcon } from "@/features/today/components/TodayIcons";
 import type { LevelProgress } from "@/types/today";
 
 const HERO_GRADIENT =
@@ -70,13 +70,15 @@ export function TodayHero({
             <span className="inline-block motion-safe:animate-float">{greeting.emoji}</span>
           </h2>
           <p className="mt-2 max-w-xl text-[15px] text-indigo-100/90">
-            {remaining > 0 ? (
+            {totalCount === 0 ? (
+              <>Hôm nay không có thói quen nào đến lịch. Nghỉ ngơi hoặc tạo thói quen mới nhé!</>
+            ) : remaining > 0 ? (
               <>
                 Còn <strong className="font-semibold text-white">{remaining} thói quen</strong> cần
                 hoàn thành hôm nay. Giữ chuỗi và leo hạng nào!
               </>
             ) : (
-              <>Bạn đã hoàn thành tất cả thói quen hôm nay. Tuyệt vời! 🎉</>
+              <>Bạn đã check-in tất cả thói quen hôm nay. Tuyệt vời! 🎉</>
             )}
           </p>
         </div>
@@ -93,6 +95,7 @@ export function TodayHero({
               Lv.{level.level}
               <span className="text-indigo-200">→</span>
               Lv.{level.level + 1}
+              <SampleBadge className="bg-white/15 text-white" />
             </span>
             <span className="text-sm font-semibold text-orange-200">
               {level.totalXp.toLocaleString("vi-VN")} XP

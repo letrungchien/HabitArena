@@ -1,41 +1,67 @@
-import { MOCK_TODAY_OVERVIEW } from "@/features/today/mock-data";
-import type { CheckInResult, TodayHabit, TodayOverview } from "@/types/today";
+import { lookOf } from "@/features/habits/look";
+import { unitSeconds } from "@/features/session/duration";
+import { SAMPLE_CHALLENGES, SAMPLE_COACH_TIP, SAMPLE_LEVEL, SAMPLE_XP } from "@/features/today/mock-data";
+import { api, toApiError } from "@/lib/api";
+import { getHabitProgress } from "@/services/check-in.service";
+import type { SuccessEnvelope } from "@/types/api";
+import type { HabitProgress } from "@/types/check-in";
+import type { Habit } from "@/types/habit";
+import type { TodayHabit, TodayOverview, TodayStats } from "@/types/today";
 
 /**
- * Dữ liệu màn Hôm nay (T031).
- *
- * TẠM THỜI dùng dữ liệu mẫu vì habit-service / challenge-service chưa có API.
- * Khi có API, thay phần thân hàm, giữ nguyên chữ ký:
- *  - habits:      GET  /habits?todayOnly=true
- *  - streak/tỷ lệ: GET  /habits/{habitId}/progress
- *  - thử thách:   GET  /challenges (đang tham gia) + bảng xếp hạng
- *  - chuông:      GET  /notifications/unread-count
- *  - check-in:    POST /habits/{habitId}/check-ins
+ * Dữ liệu màn Hôm nay. Thói quen, chuỗi và tỷ lệ hoàn thành lấy từ habit-service.
+ * XP, cấp độ, thử thách và gợi ý AI vẫn là dữ liệu mẫu (giao diện có nhãn "Mẫu") cho tới khi có API.
  */
-
-const MOCK_DELAY_MS = 350;
-
-function wait(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** Tổng hợp mọi thứ màn Hôm nay cần trong một lần gọi. */
 export async function getTodayOverview(): Promise<TodayOverview> {
-  await wait(MOCK_DELAY_MS);
-  // Trả bản sao để component sửa state không làm hỏng dữ liệu mẫu
-  return structuredClone(MOCK_TODAY_OVERVIEW);
+  let habits: Habit[];
+  try {
+    const res = await api.get<SuccessEnvelope<Habit[]>>("/habits", { params: { status: "ACTIVE" } });
+    habits = res.data.data;
+  } catch (err) {
+    throw toApiError(err);
+  }
+  // Một thói quen lỗi tiến độ thì vẫn hiện danh sách, chỉ thiếu số liệu của thói quen đó
+  const progress = await Promise.all(habits.map((h) => getHabitProgress(h.id, 7).catch(() => null)));
+  return {
+    habits: habits.flatMap((h, i) => (h.dueToday || h.checkedInToday ? [toTodayHabit(h, progress[i])] : [])),
+    stats: toStats(habits, progress),
+    xp: SAMPLE_XP,
+    level: SAMPLE_LEVEL,
+    challenges: SAMPLE_CHALLENGES,
+    coachTip: SAMPLE_COACH_TIP,
+  };
 }
 
-/**
- * Check-in 1 chạm hôm nay. XP theo quy tắc trong sự kiện CheckInCompleted:
- * baseXp = 20 nếu đạt mục tiêu (10 nếu chưa) + streakBonusXp = min(currentStreak, 10).
- */
-export async function checkInToday(habit: TodayHabit): Promise<CheckInResult> {
-  await wait(MOCK_DELAY_MS);
-  const currentStreak = habit.currentStreak + 1;
+function toTodayHabit(habit: Habit, progress: HabitProgress | null): TodayHabit {
+  const today = progress?.days.at(-1);
   return {
-    habitId: habit.id,
-    currentStreak,
-    xpGained: 20 + Math.min(currentStreak, 10),
+    id: habit.id,
+    title: habit.title,
+    unit: habit.unit,
+    targetValue: habit.targetValue,
+    currentValue: habit.checkedInToday ? (today?.achievedValue ?? habit.targetValue) : 0,
+    currentStreak: habit.currentStreak,
+    checkedInToday: habit.checkedInToday,
+    completedToday: habit.checkedInToday && (today?.completed ?? true),
+    sessionBased: unitSeconds(habit.unit) !== null,
+    activeSessionId: habit.activeSessionId,
+    ...lookOf(habit.category),
+  };
+}
+
+function toStats(habits: Habit[], progress: (HabitProgress | null)[]): TodayStats {
+  const top = habits.reduce<Habit | null>((a, b) => (a && a.currentStreak >= b.currentStreak ? a : b), null);
+  const loaded = progress.filter((p) => p !== null);
+  const due = loaded.flatMap((p) => p.days).filter((d) => d.due);
+  let fullDays = 0;
+  for (let i = 0; i < 7; i++) {
+    const thatDay = loaded.map((p) => p.days[i]).filter((d) => d.due);
+    if (thatDay.length > 0 && thatDay.every((d) => d.completed)) fullDays++;
+  }
+  return {
+    bestStreak: top?.currentStreak ?? 0,
+    bestStreakIsRecord: top !== null && top.currentStreak > 0 && top.currentStreak >= top.bestStreak,
+    completionRate7d: due.length === 0 ? 0 : due.filter((d) => d.completed).length / due.length,
+    completedDays7d: fullDays,
   };
 }
