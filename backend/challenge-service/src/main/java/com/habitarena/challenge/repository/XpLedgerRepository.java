@@ -1,0 +1,44 @@
+package com.habitarena.challenge.repository;
+
+import com.habitarena.challenge.event.CheckInCompleted;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+
+/** Bảng xp_ledger: sổ cái XP, chỉ thêm dòng mới, không sửa và không xoá. */
+@Repository
+public class XpLedgerRepository {
+
+    private final JdbcClient jdbcClient;
+
+    public XpLedgerRepository(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    /**
+     * Cộng XP của một check-in cho mọi thử thách đang diễn ra mà người dùng gắn thói quen này (US-08.1), mỗi thử
+     * thách một dòng. Thử thách đã có dòng của event thì bỏ qua. Trả về số thử thách được cộng.
+     */
+    public int addCheckInXp(String eventId, CheckInCompleted checkIn, Instant now) {
+        return jdbcClient.sql("""
+                        INSERT INTO xp_ledger (event_id, user_id, challenge_id, delta_xp, reason, created_at)
+                        SELECT :eventId, p.user_id, p.challenge_id, :deltaXp, 'DAILY_CHECK_IN', :now
+                        FROM challenge_participants p
+                        JOIN challenges c ON c.id = p.challenge_id
+                        WHERE p.user_id = :userId AND p.linked_habit_id = :habitId AND p.status = 'ACTIVE'
+                          AND c.status = 'ACTIVE' AND :localDate BETWEEN c.start_date AND c.end_date
+                          AND NOT EXISTS (SELECT 1 FROM xp_ledger x
+                                          WHERE x.event_id = :eventId AND x.challenge_id = p.challenge_id)
+                        """)
+                .param("eventId", eventId)
+                .param("deltaXp", checkIn.baseXp() + checkIn.streakBonusXp())
+                .param("now", LocalDateTime.ofInstant(now, ZoneOffset.UTC))
+                .param("userId", checkIn.userId())
+                .param("habitId", checkIn.habitId())
+                .param("localDate", checkIn.localDate())
+                .update();
+    }
+}

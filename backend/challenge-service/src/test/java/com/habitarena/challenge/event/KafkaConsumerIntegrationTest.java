@@ -1,6 +1,7 @@
 package com.habitarena.challenge.event;
 
 import com.habitarena.challenge.KafkaContainerConfig;
+import com.habitarena.challenge.support.MockDatabaseServices;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,10 +21,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** T044, T045: cấu hình consumer thật trên Kafka thật, với một listener chỉ dùng trong test. */
-@SpringBootTest
+@SpringBootTest(properties = "spring.kafka.listener.auto-startup=true")
 @Import({KafkaContainerConfig.class, KafkaConsumerIntegrationTest.TestListener.class})
 @Testcontainers(disabledWithoutDocker = true)
 @ActiveProfiles("test")
+@MockDatabaseServices
 class KafkaConsumerIntegrationTest {
 
     /** Ví dụ trong API contract, thêm hai trường lạ như khi producer lên bản mới. */

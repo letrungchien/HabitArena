@@ -1,5 +1,9 @@
 # Profile test: khởi động context không cần MySQL/Redis thật để kiểm tra cấu hình và health check.
 spring:
+  kafka:
+    listener:
+      # Không đọc event trên Kafka đang chạy ở máy; test Kafka tự bật lại với Kafka riêng
+      auto-startup: false
   autoconfigure:
     exclude:
       - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
