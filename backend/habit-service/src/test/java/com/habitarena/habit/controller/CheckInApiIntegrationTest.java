@@ -3,6 +3,7 @@ package com.habitarena.habit.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.habitarena.habit.MySqlContainerConfig;
+import com.habitarena.habit.repository.OutboxEventRepository;
 import com.habitarena.habit.support.TestJwt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -36,6 +38,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -61,6 +65,8 @@ class CheckInApiIntegrationTest {
 
     @MockitoBean
     private Clock clock;
+    @MockitoSpyBean
+    private OutboxEventRepository outboxRepository;
     @Autowired
     private MockMvc mockMvc;
     @Autowired
@@ -114,6 +120,40 @@ class CheckInApiIntegrationTest {
         checkIn().andExpect(jsonPath("$.data.currentStreak").value(1));
     }
 
+    // ---------------------------------------------------------------- Event trong outbox (T047)
+
+    @Test
+    void checkInWritesMatchingOutboxEvent() throws Exception {
+        MvcResult result = mockMvc.perform(post(HABITS + habitId + "/check-ins")
+                .header("Authorization", "Bearer " + owner).header("X-Correlation-Id", "trace-12345678"))
+                .andExpect(status().isCreated()).andReturn();
+        JsonNode data = json(result).get("data");
+        String eventId = data.get("eventId").asText();
+        String title = jdbcTemplate.queryForObject("SELECT title FROM habits WHERE id = ?", String.class, habitId);
+
+        var row = jdbcTemplate.queryForMap("SELECT * FROM outbox_events WHERE event_id = ?", eventId);
+        assertThat(row).containsEntry("aggregate_type", "HABIT_CHECK_IN")
+                .containsEntry("aggregate_id", data.get("id").asLong())
+                .containsEntry("event_type", "CheckInCompleted")
+                .containsEntry("status", "NEW")
+                .containsEntry("correlation_id", "trace-12345678");
+        assertThat(objectMapper.readTree(row.get("payload_json").toString())).isEqualTo(objectMapper.readTree("""
+                {"eventId": "%s", "eventType": "CheckInCompleted", "payloadVersion": "v1",
+                 "occurredAtUtc": "2026-12-28T02:00:00Z",
+                 "payload": {"checkInId": %d, "habitId": %d, "habitTitle": "%s", "userId": %d, "displayName": null,
+                             "localDate": "2026-12-28", "achievedValue": 30, "completed": true, "currentStreak": 1,
+                             "baseXp": 20, "streakBonusXp": 1}}
+                """.formatted(eventId, data.get("id").asLong(), habitId, title, ownerId)));
+    }
+
+    @Test
+    void failedOutboxWriteRollsBackCheckIn() throws Exception {
+        doThrow(new IllegalStateException("outbox down")).when(outboxRepository).save(any());
+        checkIn().andExpect(status().isInternalServerError());
+        assertThat(countCheckIns()).isZero();
+        assertThat(storedStreak()).isZero();
+    }
+
     // ---------------------------------------------------------------- Lặp và đồng thời (TC-08)
 
     @Test
@@ -123,6 +163,7 @@ class CheckInApiIntegrationTest {
             expectError(checkIn("{\"achievedValue\": 99}"), 409, "CHECKIN_ALREADY_EXISTS");
         }
         assertThat(countCheckIns()).isEqualTo(1);
+        assertThat(countEvents()).isEqualTo(1);
         assertThat(storedStreak()).isEqualTo(1);
     }
 
@@ -137,6 +178,7 @@ class CheckInApiIntegrationTest {
             }
             assertOneCreatedRestConflict(inParallel(calls));
             assertThat(countCheckIns()).isEqualTo(day);
+            assertThat(countEvents()).isEqualTo(day);
             assertThat(storedStreak()).isEqualTo(day);
         }
     }
@@ -169,6 +211,7 @@ class CheckInApiIntegrationTest {
                     .isEqualTo(finishCheckedIn ? "null" : "CHECKIN_ALREADY_EXISTS");
             assertThat(results.get(1).getResponse().getStatus()).isEqualTo(finishCheckedIn ? 409 : 201);
             assertThat(countCheckIns()).isEqualTo(day);
+            assertThat(countEvents()).isEqualTo(day);
         }
     }
 
@@ -502,6 +545,11 @@ class CheckInApiIntegrationTest {
     private int countCheckIns() {
         return jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM habit_check_ins WHERE habit_id = ?", Integer.class, habitId);
+    }
+
+    private int countEvents() {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM outbox_events "
+                + "WHERE CAST(payload_json->'$.payload.habitId' AS SIGNED) = ?", Integer.class, habitId);
     }
 
     private int storedStreak() {

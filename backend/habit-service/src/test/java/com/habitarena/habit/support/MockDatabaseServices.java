@@ -1,5 +1,6 @@
 package com.habitarena.habit.support;
 
+import com.habitarena.habit.event.OutboxRelay;
 import com.habitarena.habit.event.OutboxWriter;
 import com.habitarena.habit.service.CategoryService;
 import com.habitarena.habit.service.CheckInService;
@@ -20,6 +21,6 @@ import java.lang.annotation.Target;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @MockitoBean(types = {CategoryService.class, CheckInService.class, HabitService.class, SessionService.class,
-        StreakReminderService.class, OutboxWriter.class})
+        StreakReminderService.class, OutboxWriter.class, OutboxRelay.class})
 public @interface MockDatabaseServices {
 }

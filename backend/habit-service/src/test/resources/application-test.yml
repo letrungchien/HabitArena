@@ -31,3 +31,6 @@ habitarena:
     expiry-cron: "-"
   reminder:
     cron: "-"
+  outbox:
+    relay-cron: "-"
+    cleanup-cron: "-"

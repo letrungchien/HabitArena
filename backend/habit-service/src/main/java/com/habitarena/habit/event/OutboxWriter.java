@@ -2,8 +2,10 @@ package com.habitarena.habit.event;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.habitarena.habit.config.CorrelationIdFilter;
 import com.habitarena.habit.entity.OutboxEvent;
 import com.habitarena.habit.repository.OutboxEventRepository;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +33,6 @@ public class OutboxWriter {
             throw new IllegalStateException("Cannot serialize event " + eventId, ex);
         }
         repository.save(new OutboxEvent(eventId, type.aggregateType(), aggregateId, type.eventName(),
-                type.payloadVersion(), json, occurredAt));
+                type.payloadVersion(), json, MDC.get(CorrelationIdFilter.MDC_KEY), occurredAt));
     }
 }

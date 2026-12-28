@@ -34,6 +34,10 @@ public class OutboxEvent extends BaseEntity {
     @Column(name = "payload_json", nullable = false, updatable = false)
     private String payloadJson;
 
+    /** Mã truy vết của request đã tạo event, null nếu do job tạo. */
+    @Column(name = "correlation_id", updatable = false, length = 64)
+    private String correlationId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20, columnDefinition = "VARCHAR(20)")
     private OutboxStatus status = OutboxStatus.NEW;
@@ -51,13 +55,14 @@ public class OutboxEvent extends BaseEntity {
     }
 
     public OutboxEvent(String eventId, String aggregateType, Long aggregateId, String eventType,
-                       String payloadVersion, String payloadJson, Instant createdAt) {
+                       String payloadVersion, String payloadJson, String correlationId, Instant createdAt) {
         this.eventId = eventId;
         this.aggregateType = aggregateType;
         this.aggregateId = aggregateId;
         this.eventType = eventType;
         this.payloadVersion = payloadVersion;
         this.payloadJson = payloadJson;
+        this.correlationId = correlationId;
         this.createdAt = createdAt;
     }
 
@@ -73,7 +78,15 @@ public class OutboxEvent extends BaseEntity {
         return payloadJson;
     }
 
+    public String getCorrelationId() {
+        return correlationId;
+    }
+
     public OutboxStatus getStatus() {
         return status;
+    }
+
+    public int getRetryCount() {
+        return retryCount;
     }
 }

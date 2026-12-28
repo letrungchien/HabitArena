@@ -18,6 +18,16 @@ public enum EventType {
         this.aggregateType = aggregateType;
     }
 
+    /** Tìm theo tên lưu trong outbox_events.event_type. */
+    public static EventType of(String eventName) {
+        for (EventType type : values()) {
+            if (type.eventName.equals(eventName)) {
+                return type;
+            }
+        }
+        throw new IllegalArgumentException("Unknown event type " + eventName);
+    }
+
     public String eventName() {
         return eventName;
     }

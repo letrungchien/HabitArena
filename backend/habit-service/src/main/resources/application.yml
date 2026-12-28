@@ -47,6 +47,11 @@ spring:
       # Redis chỉ là cache: chậm hơn mức này thì bỏ qua và đọc MySQL
       connect-timeout: 500ms
       timeout: 500ms
+  task:
+    scheduling:
+      pool:
+        # Kafka chậm chỉ giữ một luồng, không làm trễ job đóng phiên và job nhắc chuỗi
+        size: 3
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     admin:
@@ -85,6 +90,11 @@ habitarena:
   reminder:
     # Quét thói quen sắp mất chuỗi mỗi 30 phút (giờ UTC, ADR-0006); đặt "-" để tắt
     cron: "0 0/30 * * * *"
+  outbox:
+    # Gửi event đang chờ lên Kafka mỗi giây; đặt "-" để tắt
+    relay-cron: "* * * * * *"
+    # Dọn event đã gửi quá 30 ngày, 3:15 giờ UTC mỗi ngày
+    cleanup-cron: "0 15 3 * * *"
 
 # Mỗi dòng log kèm correlationId để nối log từ Gateway tới các service
 logging:

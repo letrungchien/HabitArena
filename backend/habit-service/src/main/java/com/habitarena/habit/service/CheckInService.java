@@ -11,6 +11,9 @@ import com.habitarena.habit.entity.HabitCheckIn;
 import com.habitarena.habit.entity.HabitStatus;
 import com.habitarena.habit.entity.LocalDateResolver;
 import com.habitarena.habit.entity.SessionStatus;
+import com.habitarena.habit.event.CheckInCompleted;
+import com.habitarena.habit.event.EventType;
+import com.habitarena.habit.event.OutboxWriter;
 import com.habitarena.habit.exception.BusinessException;
 import com.habitarena.habit.exception.ErrorCode;
 import com.habitarena.habit.exception.ResourceNotFoundException;
@@ -31,6 +34,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -48,14 +52,17 @@ public class CheckInService {
     private final HabitCheckInRepository checkInRepository;
     private final HabitRepository habitRepository;
     private final HabitSessionRepository sessionRepository;
+    private final OutboxWriter outboxWriter;
     private final AccessGuard accessGuard;
     private final Clock clock;
 
     public CheckInService(HabitCheckInRepository checkInRepository, HabitRepository habitRepository,
-                          HabitSessionRepository sessionRepository, AccessGuard accessGuard, Clock clock) {
+                          HabitSessionRepository sessionRepository, OutboxWriter outboxWriter,
+                          AccessGuard accessGuard, Clock clock) {
         this.checkInRepository = checkInRepository;
         this.habitRepository = habitRepository;
         this.sessionRepository = sessionRepository;
+        this.outboxWriter = outboxWriter;
         this.accessGuard = accessGuard;
         this.clock = clock;
     }
@@ -92,7 +99,10 @@ public class CheckInService {
                 : Optional.empty();
     }
 
-    /** Ghi check-in và cập nhật chuỗi trong transaction đang mở, sau khi {@link #findBlocker} trả về rỗng. */
+    /**
+     * Ghi check-in, cập nhật chuỗi và ghi event CheckInCompleted trong transaction đang mở, sau khi
+     * {@link #findBlocker} trả về rỗng.
+     */
     public CheckInResultResponse save(Habit habit, HabitCheckIn checkIn) {
         LocalDate today = checkIn.getLocalDate();
         LocalDate lastCompleted = checkInRepository.findLastCompletedDate(habit.getId()).orElse(null);
@@ -113,9 +123,14 @@ public class CheckInService {
             }
             lastCompleted = lastCompleted != null && lastCompleted.isAfter(today) ? lastCompleted : today;
         }
+        int currentStreak = habit.currentStreakOn(today, lastCompleted);
+        String eventId = UUID.randomUUID().toString();
+        // displayName để trống: habit-service không có tên người dùng, nơi hiển thị tự hỏi auth-service
+        outboxWriter.write(EventType.CHECK_IN_COMPLETED, eventId, checkIn.getId(), checkIn.getCheckedInAtUtc(),
+                CheckInCompleted.of(habit, checkIn, null, currentStreak));
         List<DailyProgress> week = dailyProgress(habit, today, 7);
         return new CheckInResultResponse(CheckInResponse.from(checkIn),
-                habit.currentStreakOn(today, lastCompleted), habit.getBestStreak(), completionRate(week));
+                currentStreak, habit.getBestStreak(), completionRate(week), eventId);
     }
 
     /**

@@ -9,6 +9,9 @@ habitarena:
     expiry-cron: "-"
   reminder:
     cron: "-"
+  outbox:
+    relay-cron: "-"
+    cleanup-cron: "-"
 
 # Tắt cache để test không đụng Redis đang chạy trên máy; test cache tự bật lại với Redis riêng
 spring:

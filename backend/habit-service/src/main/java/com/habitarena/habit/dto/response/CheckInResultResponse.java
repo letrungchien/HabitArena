@@ -3,9 +3,10 @@ package com.habitarena.habit.dto.response;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 /**
- * Check-in vừa ghi kèm tiến độ mới (openapi: CheckInResult). eventId (không bắt buộc trong contract) được thêm
- * khi có outbox (T047).
+ * Check-in vừa ghi kèm tiến độ mới (openapi: CheckInResult).
+ *
+ * @param eventId mã event CheckInCompleted, dùng để đối chiếu với xp_ledger bên challenge-service
  */
 public record CheckInResultResponse(@JsonUnwrapped CheckInResponse checkIn, int currentStreak, int bestStreak,
-                                    double completionRate7d) {
+                                    double completionRate7d, String eventId) {
 }
