@@ -23,6 +23,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -222,6 +223,67 @@ class CheckInApiIntegrationTest {
                 .andExpect(jsonPath("$.data.currentStreak").value(3));
     }
 
+    // ---------------------------------------------------------------- Khôi phục chuỗi
+
+    @Test
+    void brokenStreakCanBeRestoredExactlyOnce() throws Exception {
+        checkIn();
+        expectError(restore(), 409, "STREAK_NOT_RESTORABLE");
+        setNow("2026-12-29T02:00:00Z");
+        checkIn();
+        setNow("2026-12-31T02:00:00Z");
+        expectStreak(0);
+        send(get("/api/v1/habits")).andExpect(jsonPath("$.data[0].restorableStreak").value(2));
+
+        restore().andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentStreak").value(2))
+                .andExpect(jsonPath("$.data.restorableStreak").value(0));
+        expectStreak(2);
+        progress("?days=7").andExpect(jsonPath("$.data.days[5].completed").value(false));
+        checkIn().andExpect(jsonPath("$.data.currentStreak").value(3));
+
+        // Đứt lần hai: hết lượt
+        setNow("2027-01-02T02:00:00Z");
+        expectStreak(0);
+        expectError(restore(), 409, "STREAK_RESTORE_USED");
+    }
+
+    @Test
+    void streakCanStillBeRestoredAfterCheckingInAgain() throws Exception {
+        checkIn();
+        setNow("2026-12-30T02:00:00Z");
+        checkIn().andExpect(jsonPath("$.data.currentStreak").value(1));
+        send(get(HABITS + habitId)).andExpect(jsonPath("$.data.restorableStreak").value(2));
+        restore().andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentStreak").value(2))
+                .andExpect(jsonPath("$.data.bestStreak").value(2));
+        expectStreak(2);
+    }
+
+    @Test
+    void concurrentRestoresSucceedOnce() throws Exception {
+        checkIn();
+        setNow("2026-12-30T02:00:00Z");
+        checkIn();
+        List<Integer> statuses = new ArrayList<>();
+        for (MvcResult result : inParallel(Collections.nCopies(5, () -> restore().andReturn()))) {
+            statuses.add(result.getResponse().getStatus());
+        }
+        assertThat(statuses).containsExactlyInAnyOrder(200, 409, 409, 409, 409);
+        assertThat(storedStreak()).isEqualTo(2);
+    }
+
+    @Test
+    void restoreRequiresOwnerAndActiveHabit() throws Exception {
+        checkIn();
+        setNow("2026-12-31T02:00:00Z");
+        send(patch(HABITS + habitId + "/status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"PAUSED\"}")).andExpect(jsonPath("$.data.restorableStreak").value(0));
+        expectError(restore(), 409, "HABIT_NOT_ACTIVE");
+        owner = TestJwt.memberOf(NEXT_USER_ID.incrementAndGet(), VIETNAM);
+        expectError(restore(), 403, "NOT_RESOURCE_OWNER");
+    }
+
     // ---------------------------------------------------------------- Tự check-in khi kết thúc phiên
 
     @Test
@@ -399,6 +461,10 @@ class CheckInApiIntegrationTest {
 
     private ResultActions checkIn(String body) throws Exception {
         return send(post(HABITS + habitId + "/check-ins").contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions restore() throws Exception {
+        return send(post(HABITS + habitId + "/streak/restore"));
     }
 
     private ResultActions history(String query) throws Exception {

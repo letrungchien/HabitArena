@@ -6,6 +6,7 @@ import { Toast, useToast } from "@/components/ui/Toast";
 import { HabitCard } from "@/features/habits/components/HabitCard";
 import { HabitForm } from "@/features/habits/components/HabitForm";
 import { ProgressDialog } from "@/features/habits/components/ProgressDialog";
+import { RestoreStreakDialog } from "@/features/habits/components/RestoreStreakDialog";
 import { todayIn } from "@/features/habits/schedule";
 import { detectBrowserTimezone } from "@/features/profile/timezones";
 import { toApiError } from "@/lib/api";
@@ -35,7 +36,8 @@ type OpenDialog =
   | { type: "create" }
   | { type: "edit"; habit: Habit }
   | { type: "archive"; habit: Habit }
-  | { type: "progress"; habit: Habit };
+  | { type: "progress"; habit: Habit }
+  | { type: "restore"; habit: Habit };
 
 /** Bỏ dấu và chữ hoa để gõ "doc sach" cũng tìm được "Đọc sách". */
 function searchable(text: string): string {
@@ -270,6 +272,7 @@ export function HabitsView({ openCreate = false }: { openCreate?: boolean }) {
                     onChangeStatus={handleChangeStatus}
                     onArchive={(h) => setDialog({ type: "archive", habit: h })}
                     onShowProgress={(h) => setDialog({ type: "progress", habit: h })}
+                    onRestoreStreak={(h) => setDialog({ type: "restore", habit: h })}
                   />
                 </li>
               ))}
@@ -288,6 +291,17 @@ export function HabitsView({ openCreate = false }: { openCreate?: boolean }) {
         />
       )}
       {dialog?.type === "progress" && <ProgressDialog habit={dialog.habit} onClose={closeDialog} />}
+      {dialog?.type === "restore" && (
+        <RestoreStreakDialog
+          habit={dialog.habit}
+          onClose={closeDialog}
+          onRestored={(saved) => {
+            replaceHabit(saved);
+            closeDialog();
+            show("success", `Đã khôi phục chuỗi ${saved.currentStreak} ngày của “${saved.title}”.`);
+          }}
+        />
+      )}
       {dialog?.type === "archive" && (
         <ArchiveDialog
           habit={dialog.habit}

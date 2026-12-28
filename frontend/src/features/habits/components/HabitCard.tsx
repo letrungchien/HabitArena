@@ -14,6 +14,7 @@ interface HabitCardProps {
   onChangeStatus: (habit: Habit, status: HabitStatus) => void;
   onArchive: (habit: Habit) => void;
   onShowProgress: (habit: Habit) => void;
+  onRestoreStreak: (habit: Habit) => void;
 }
 
 /** Một thói quen trong danh sách quản lý: mục tiêu, lịch, chuỗi và các thao tác theo trạng thái. */
@@ -25,6 +26,7 @@ export function HabitCard({
   onChangeStatus,
   onArchive,
   onShowProgress,
+  onRestoreStreak,
 }: HabitCardProps) {
   const look = lookOf(habit.category);
   const active = habit.status === "ACTIVE";
@@ -33,9 +35,9 @@ export function HabitCard({
   return (
     <article
       aria-busy={pending}
-      className="flex flex-col gap-4 rounded-[16px] border border-slate-200/80 bg-white p-4 shadow-sm transition hover:shadow-md sm:p-5 xl:flex-row xl:items-center"
+      className="flex flex-col gap-4 rounded-[16px] border border-slate-200/80 bg-white p-4 shadow-sm transition hover:shadow-md sm:p-5 xl:flex-row xl:flex-wrap xl:items-center"
     >
-      <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center">
+      <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center xl:basis-80">
         <span
           className={`inline-flex size-12 shrink-0 items-center justify-center rounded-[14px] sm:size-14 ${
             active ? TONE_TILE[look.tone] : "bg-slate-100 text-slate-400"
@@ -76,6 +78,9 @@ export function HabitCard({
             <span className="font-normal"> · kỷ lục {habit.bestStreak}</span>
           </span>
         </span>
+        {habit.restorableStreak > 0 && (
+          <ActionButton label="Khôi phục chuỗi" habit={habit} disabled={pending} onClick={() => onRestoreStreak(habit)} primary />
+        )}
         {active && (
           <Link
             href={`/habits/${habit.id}/session`}

@@ -31,6 +31,8 @@ export interface Habit {
   status: HabitStatus;
   currentStreak: number;
   bestStreak: number;
+  /** Chuỗi sẽ có nếu khôi phục bây giờ; 0 nếu không khôi phục được hoặc đã dùng lượt duy nhất */
+  restorableStreak: number;
   schedule: HabitSchedule;
   /** ACTIVE và có lịch hôm nay theo múi giờ người dùng */
   dueToday: boolean;

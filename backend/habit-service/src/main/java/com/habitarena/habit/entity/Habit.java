@@ -52,6 +52,18 @@ public class Habit extends AuditableEntity {
     @Column(name = "best_streak", nullable = false)
     private int bestStreak;
 
+    /** Độ dài chuỗi đã đứt ngay trước chuỗi hiện tại, 0 nếu không có. */
+    @Column(name = "lost_streak", nullable = false)
+    private int lostStreak;
+
+    /** Ngày cuối của khoảng bỏ lỡ nằm giữa chuỗi đã đứt và chuỗi hiện tại. */
+    @Column(name = "lost_gap_end")
+    private LocalDate lostGapEnd;
+
+    /** Ngày cuối của khoảng bỏ lỡ được bỏ qua nhờ khôi phục. Khác null = thói quen đã dùng lượt duy nhất. */
+    @Column(name = "streak_restored_through")
+    private LocalDate streakRestoredThrough;
+
     @OneToOne(mappedBy = "habit", cascade = CascadeType.ALL, orphanRemoval = true, optional = false)
     private HabitSchedule schedule;
 
@@ -131,26 +143,84 @@ public class Habit extends AuditableEntity {
      * @param lastCompleted ngày gần nhất đạt mục tiêu, null nếu chưa có
      */
     public int currentStreakOn(LocalDate today, LocalDate lastCompleted) {
-        return lastCompleted == null || schedule.hasDueDateBetween(lastCompleted, today) ? 0 : currentStreak;
+        if (lastCompleted == null) {
+            return 0;
+        }
+        LocalDate keptUntil = streakRestoredThrough != null && streakRestoredThrough.isAfter(lastCompleted)
+                ? streakRestoredThrough : lastCompleted;
+        return schedule.hasDueDateBetween(keptUntil, today) ? 0 : currentStreak;
+    }
+
+    public boolean isStreakRestoreUsed() {
+        return streakRestoredThrough != null;
+    }
+
+    /**
+     * Chuỗi sẽ có nếu khôi phục ngay bây giờ, 0 nếu không khôi phục được. Đã check-in hôm nay mà chưa đạt mục tiêu
+     * thì cũng là 0: ngày mai chuỗi lại đứt, khôi phục chỉ phí lượt duy nhất.
+     */
+    public int restorableStreakOn(LocalDate today, LocalDate lastCompleted, boolean checkedInToday) {
+        if (status != HabitStatus.ACTIVE || isStreakRestoreUsed()
+                || (checkedInToday && !today.equals(lastCompleted))) {
+            return 0;
+        }
+        if (currentStreakOn(today, lastCompleted) == 0) {
+            return currentStreak;
+        }
+        return lostStreak == 0 ? 0 : lostStreak + currentStreak;
+    }
+
+    /** Bỏ qua lần đứt chuỗi gần nhất. Gọi khi {@link #restorableStreakOn} lớn hơn 0. */
+    public void restoreStreak(LocalDate today, LocalDate lastCompleted) {
+        if (currentStreakOn(today, lastCompleted) == 0) {
+            streakRestoredThrough = today.minusDays(1);
+        } else {
+            streakRestoredThrough = lostGapEnd;
+            setStreak(lostStreak + currentStreak);
+            lostStreak = 0;
+            lostGapEnd = null;
+        }
     }
 
     /** Cộng thêm ngày vừa đạt mục tiêu. lastCompleted là ngày đạt gần nhất trước đó, không sau date. */
     public void extendStreak(LocalDate date, LocalDate lastCompleted) {
-        setStreak(currentStreakOn(date, lastCompleted) + 1);
+        int kept = currentStreakOn(date, lastCompleted);
+        if (kept == 0 && currentStreak > 0) {
+            lostStreak = currentStreak;
+            lostGapEnd = date.minusDays(1);
+        }
+        setStreak(kept + 1);
     }
 
     /** Đếm lại từ lịch sử, dùng khi check-in được chèn vào trước check-in gần nhất. */
     public void recountStreak(List<LocalDate> completedNewestFirst) {
         int streak = 0;
+        int lost = 0;
+        LocalDate gapEnd = null;
         LocalDate later = null;
         for (LocalDate date : completedNewestFirst) {
-            if (later != null && schedule.hasDueDateBetween(date, later)) {
-                break;
+            if (later != null && isBrokenBetween(date, later)) {
+                if (gapEnd != null) {
+                    break;
+                }
+                gapEnd = later.minusDays(1);
             }
-            streak++;
+            if (gapEnd == null) {
+                streak++;
+            } else {
+                lost++;
+            }
             later = date;
         }
+        lostStreak = lost;
+        lostGapEnd = gapEnd;
         setStreak(streak);
+    }
+
+    private boolean isBrokenBetween(LocalDate date, LocalDate later) {
+        boolean restored = streakRestoredThrough != null
+                && !streakRestoredThrough.isBefore(date) && streakRestoredThrough.isBefore(later);
+        return !restored && schedule.hasDueDateBetween(date, later);
     }
 
     private void setStreak(int streak) {

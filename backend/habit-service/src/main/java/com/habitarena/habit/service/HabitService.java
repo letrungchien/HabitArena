@@ -17,6 +17,7 @@ import com.habitarena.habit.repository.HabitCheckInRepository.LastCompleted;
 import com.habitarena.habit.repository.HabitRepository;
 import com.habitarena.habit.security.AccessGuard;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -126,6 +127,29 @@ public class HabitService {
         if (newStatus != HabitStatus.ACTIVE) {
             sessionService.closeOpenSession(habitId);
         }
+        return toResponse(habitRepository.saveAndFlush(habit));
+    }
+
+    /**
+     * Khôi phục chuỗi đã đứt gần nhất, mỗi thói quen một lần. Ngày bỏ lỡ vẫn là bỏ lỡ trong lịch sử và tỷ lệ
+     * hoàn thành. READ_COMMITTED để sau khi chờ khoá thấy check-in vừa được ghi.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public HabitResponse restoreStreak(Long habitId) {
+        Habit habit = findOwnedForUpdate(habitId);
+        if (habit.getStatus() != HabitStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.HABIT_NOT_ACTIVE);
+        }
+        if (habit.isStreakRestoreUsed()) {
+            throw new BusinessException(ErrorCode.STREAK_RESTORE_USED);
+        }
+        LocalDate today = today();
+        LocalDate lastCompleted = checkInRepository.findLastCompletedDate(habitId).orElse(null);
+        boolean checkedInToday = checkInRepository.existsByHabitIdAndLocalDate(habitId, today);
+        if (habit.restorableStreakOn(today, lastCompleted, checkedInToday) == 0) {
+            throw new BusinessException(ErrorCode.STREAK_NOT_RESTORABLE);
+        }
+        habit.restoreStreak(today, lastCompleted);
         return toResponse(habitRepository.saveAndFlush(habit));
     }
 

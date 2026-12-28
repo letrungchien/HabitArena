@@ -55,3 +55,13 @@ export async function changeHabitStatus(habitId: number, status: HabitStatus): P
     throw toApiError(err);
   }
 }
+
+/** POST /habits/{habitId}/streak/restore — mỗi thói quen một lần. 409 STREAK_RESTORE_USED, STREAK_NOT_RESTORABLE. */
+export async function restoreStreak(habitId: number): Promise<Habit> {
+  try {
+    const res = await api.post<SuccessEnvelope<Habit>>(`/habits/${habitId}/streak/restore`);
+    return res.data.data;
+  } catch (err) {
+    throw toApiError(err);
+  }
+}

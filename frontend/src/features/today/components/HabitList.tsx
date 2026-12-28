@@ -12,6 +12,7 @@ interface HabitListProps {
   streakBursts: Record<number, number>;
   onCheckIn: (habit: TodayHabit) => void;
   onShowProgress: (habit: TodayHabit) => void;
+  onRestoreStreak: (habit: TodayHabit) => void;
 }
 
 /** Danh sách thói quen đến lịch hôm nay; chưa làm xếp trước, đã xong xuống cuối. */
@@ -22,6 +23,7 @@ export function HabitList({
   streakBursts,
   onCheckIn,
   onShowProgress,
+  onRestoreStreak,
 }: HabitListProps) {
   const sorted = [...habits].sort((a, b) => Number(a.checkedInToday) - Number(b.checkedInToday));
 
@@ -56,6 +58,7 @@ export function HabitList({
                 streakBurst={streakBursts[habit.id]}
                 onCheckIn={onCheckIn}
                 onShowProgress={onShowProgress}
+                onRestoreStreak={onRestoreStreak}
               />
             </li>
           ))}
@@ -72,6 +75,7 @@ function HabitRow({
   streakBurst,
   onCheckIn,
   onShowProgress,
+  onRestoreStreak,
 }: {
   habit: TodayHabit;
   atRisk: boolean;
@@ -79,6 +83,7 @@ function HabitRow({
   streakBurst?: number;
   onCheckIn: (habit: TodayHabit) => void;
   onShowProgress: (habit: TodayHabit) => void;
+  onRestoreStreak: (habit: TodayHabit) => void;
 }) {
   const done = habit.checkedInToday;
   const sessionLabel = habit.activeSessionId !== null ? "Tiếp tục phiên" : "Bắt đầu phiên";
@@ -115,6 +120,16 @@ function HabitRow({
             <span aria-hidden="true">🔥</span>
             {habit.currentStreak} ngày
           </button>
+          {habit.restorableStreak > 0 && (
+            <button
+              type="button"
+              onClick={() => onRestoreStreak(habit)}
+              aria-label={`Khôi phục chuỗi ${habit.restorableStreak} ngày của ${habit.title}`}
+              className="rounded-full bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-700 ring-1 ring-primary-100 hover:bg-primary-100"
+            >
+              Khôi phục {habit.restorableStreak} ngày
+            </button>
+          )}
         </div>
         <div className="mt-2 flex items-center gap-3">
           <div

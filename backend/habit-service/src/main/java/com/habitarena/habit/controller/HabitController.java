@@ -66,6 +66,12 @@ public class HabitController {
         return ok(habitService.changeStatus(habitId, request.status()));
     }
 
+    /** Khôi phục chuỗi đã đứt, mỗi thói quen đúng một lần. */
+    @PostMapping("/{habitId}/streak/restore")
+    public ApiResponse<HabitResponse> restoreStreak(@PathVariable Long habitId) {
+        return ok(habitService.restoreStreak(habitId));
+    }
+
     private static <T> ApiResponse<T> ok(T data) {
         return ApiResponse.of(data, MDC.get(CorrelationIdFilter.MDC_KEY));
     }

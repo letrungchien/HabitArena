@@ -41,6 +41,7 @@ function toTodayHabit(habit: Habit, progress: HabitProgress | null): TodayHabit 
     targetValue: habit.targetValue,
     currentValue: habit.checkedInToday ? (today?.achievedValue ?? habit.targetValue) : 0,
     currentStreak: habit.currentStreak,
+    restorableStreak: habit.restorableStreak,
     checkedInToday: habit.checkedInToday,
     completedToday: habit.checkedInToday && (today?.completed ?? true),
     sessionBased: unitSeconds(habit.unit) !== null,

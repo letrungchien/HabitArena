@@ -58,6 +58,64 @@ class HabitStreakTest {
         assertThat(habit(EnumSet.allOf(Weekday.class), null).currentStreakOn(MON, null)).isZero();
     }
 
+    @Test
+    void restoreBeforeCheckingInKeepsStreakUntilNextMissedDay() {
+        Habit habit = habit(EnumSet.allOf(Weekday.class), null);
+        habit.extendStreak(MON, null);
+        habit.extendStreak(MON.plusDays(1), MON);
+        LocalDate last = MON.plusDays(1);
+        assertThat(habit.restorableStreakOn(MON.plusDays(2), last, false)).as("chuỗi chưa đứt").isZero();
+
+        LocalDate fri = MON.plusDays(4);
+        assertThat(habit.restorableStreakOn(fri, last, false)).isEqualTo(2);
+        habit.restoreStreak(fri, last);
+        assertThat(habit.currentStreakOn(fri, last)).isEqualTo(2);
+        assertThat(habit.currentStreakOn(fri.plusDays(1), last)).as("lại bỏ lỡ thứ Sáu").isZero();
+        assertThat(habit.restorableStreakOn(fri.plusDays(1), last, false)).as("đã dùng lượt").isZero();
+
+        habit.extendStreak(fri, last);
+        assertThat(habit.getCurrentStreak()).isEqualTo(3);
+        habit.recountStreak(List.of(fri, last, MON));
+        assertThat(habit.getCurrentStreak()).as("đếm lại vẫn giữ khoảng đã khôi phục").isEqualTo(3);
+    }
+
+    @Test
+    void restoreAfterCheckingInAgainJoinsBothStreaks() {
+        Habit habit = habit(EnumSet.allOf(Weekday.class), null);
+        habit.extendStreak(MON, null);
+        habit.extendStreak(MON.plusDays(1), MON);
+        LocalDate thu = MON.plusDays(3);
+        habit.extendStreak(thu, MON.plusDays(1));
+        habit.extendStreak(thu.plusDays(1), thu);
+        assertThat(habit.restorableStreakOn(thu.plusDays(1), thu.plusDays(1), true)).isEqualTo(4);
+
+        habit.restoreStreak(thu.plusDays(1), thu.plusDays(1));
+        assertThat(habit.getCurrentStreak()).isEqualTo(4);
+        assertThat(habit.getBestStreak()).isEqualTo(4);
+        habit.recountStreak(List.of(thu.plusDays(1), thu, MON.plusDays(1), MON));
+        assertThat(habit.getCurrentStreak()).isEqualTo(4);
+    }
+
+    @Test
+    void recountRemembersLostStreak() {
+        Habit habit = habit(EnumSet.allOf(Weekday.class), null);
+        LocalDate last = MON.plusDays(5);
+        habit.recountStreak(List.of(last, MON.plusDays(4), MON.plusDays(2), MON.plusDays(1), MON, MON.minusDays(5)));
+        assertThat(habit.restorableStreakOn(last, last, true)).isEqualTo(5);
+    }
+
+    @Test
+    void cannotRestoreWhenTodayIsBelowTargetOrHabitIsPaused() {
+        Habit habit = habit(EnumSet.allOf(Weekday.class), null);
+        habit.extendStreak(MON, null);
+        LocalDate thu = MON.plusDays(3);
+        assertThat(habit.restorableStreakOn(thu, MON, true)).isZero();
+        assertThat(habit.restorableStreakOn(thu, MON, false)).isEqualTo(1);
+        habit.changeStatus(HabitStatus.PAUSED);
+        assertThat(habit.restorableStreakOn(thu, MON, false)).isZero();
+        assertThat(habit(EnumSet.allOf(Weekday.class), null).restorableStreakOn(MON, null, false)).isZero();
+    }
+
     private static Habit habit(Set<Weekday> days, LocalDate endDate) {
         return new Habit(1L, null, "Đọc sách", "phút", 30,
                 new HabitSchedule(FrequencyType.CUSTOM, days, MON.minusDays(30), endDate));

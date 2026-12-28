@@ -11,6 +11,8 @@ export interface TodayHabit {
   /** Giá trị của check-in hôm nay, 0 nếu chưa check-in */
   currentValue: number;
   currentStreak: number;
+  /** Chuỗi sẽ có nếu khôi phục bây giờ, 0 nếu không khôi phục được */
+  restorableStreak: number;
   checkedInToday: boolean;
   /** Check-in hôm nay đã đạt mục tiêu */
   completedToday: boolean;

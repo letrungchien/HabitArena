@@ -28,6 +28,8 @@ public enum ErrorCode {
     SESSION_CONFLICT(HttpStatus.CONFLICT, "Thói quen này đang có một phiên chưa kết thúc."),
     SESSION_EXPIRED(HttpStatus.CONFLICT, "Phiên đã quá hạn."),
     CHECKIN_ALREADY_EXISTS(HttpStatus.CONFLICT, "Bạn đã check-in thói quen này hôm nay."),
+    STREAK_RESTORE_USED(HttpStatus.CONFLICT, "Bạn đã dùng lượt khôi phục chuỗi của thói quen này."),
+    STREAK_NOT_RESTORABLE(HttpStatus.CONFLICT, "Không có chuỗi nào để khôi phục lúc này."),
     RECOMMENDATION_ALREADY_RESOLVED(HttpStatus.CONFLICT, "Đề xuất này đã được xử lý."),
 
     AI_RESPONSE_INVALID(HttpStatus.BAD_GATEWAY, "AI trả về dữ liệu không hợp lệ, vui lòng thử lại."),

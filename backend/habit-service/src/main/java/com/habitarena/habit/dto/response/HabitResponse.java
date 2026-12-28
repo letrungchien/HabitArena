@@ -13,6 +13,7 @@ import java.util.Set;
 /**
  * Thói quen trả cho client (openapi: Habit).
  *
+ * @param restorableStreak chuỗi sẽ có nếu khôi phục bây giờ, 0 nếu không khôi phục được hoặc đã dùng lượt
  * @param dueToday        thói quen ACTIVE có lịch hôm nay theo múi giờ người dùng
  * @param activeSessionId id phiên RUNNING/PAUSED còn hạn, null nếu không có
  */
@@ -25,6 +26,7 @@ public record HabitResponse(
         HabitStatus status,
         int currentStreak,
         int bestStreak,
+        int restorableStreak,
         ScheduleResponse schedule,
         boolean dueToday,
         boolean checkedInToday,
@@ -38,7 +40,8 @@ public record HabitResponse(
                                      boolean checkedInToday, LocalDate lastCompleted) {
         return new HabitResponse(habit.getId(), habit.getTitle(), CategoryResponse.from(habit.getCategory()),
                 habit.getUnit(), habit.getTargetValue(), habit.getStatus(),
-                habit.currentStreakOn(today, lastCompleted), habit.getBestStreak(), ScheduleResponse.from(habit.getSchedule()),
+                habit.currentStreakOn(today, lastCompleted), habit.getBestStreak(),
+                habit.restorableStreakOn(today, lastCompleted, checkedInToday), ScheduleResponse.from(habit.getSchedule()),
                 habit.isDueOn(today), checkedInToday, activeSessionId, habit.getCreatedAt(), habit.getUpdatedAt());
     }
 

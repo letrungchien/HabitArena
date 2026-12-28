@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { ProgressDialog } from "@/features/habits/components/ProgressDialog";
+import { RestoreStreakDialog } from "@/features/habits/components/RestoreStreakDialog";
 import { todayIn } from "@/features/habits/schedule";
 import { detectBrowserTimezone } from "@/features/profile/timezones";
 import { HabitList } from "@/features/today/components/HabitList";
@@ -42,6 +43,7 @@ export function TodayView() {
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [streakBursts, setStreakBursts] = useState<Record<number, number>>({});
   const [progressOf, setProgressOf] = useState<TodayHabit | null>(null);
+  const [restoreOf, setRestoreOf] = useState<TodayHabit | null>(null);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -108,6 +110,8 @@ export function TodayView() {
                       completedToday: result.completed,
                       currentValue: result.achievedValue,
                       currentStreak: result.currentStreak,
+                      // Tính lại ở server, có ngay sau lần tải lại bên dưới
+                      restorableStreak: 0,
                     }
                   : h,
               ),
@@ -182,6 +186,7 @@ export function TodayView() {
             streakBursts={streakBursts}
             onCheckIn={handleCheckIn}
             onShowProgress={setProgressOf}
+            onRestoreStreak={setRestoreOf}
           />
         </div>
         <div className="min-w-0 space-y-6">
@@ -191,6 +196,17 @@ export function TodayView() {
       </div>
 
       {progressOf && <ProgressDialog habit={progressOf} onClose={() => setProgressOf(null)} />}
+      {restoreOf && (
+        <RestoreStreakDialog
+          habit={restoreOf}
+          onClose={() => setRestoreOf(null)}
+          onRestored={(saved) => {
+            setRestoreOf(null);
+            show("success", `Đã khôi phục chuỗi ${saved.currentStreak} ngày của “${saved.title}”.`);
+            void load();
+          }}
+        />
+      )}
       <Toast toast={toast} onDismiss={dismiss} />
     </div>
   );
