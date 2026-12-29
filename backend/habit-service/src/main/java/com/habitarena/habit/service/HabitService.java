@@ -3,6 +3,7 @@ package com.habitarena.habit.service;
 import com.habitarena.habit.dto.request.HabitRequest;
 import com.habitarena.habit.dto.request.ScheduleRequest;
 import com.habitarena.habit.dto.response.HabitResponse;
+import com.habitarena.habit.dto.response.HabitSummary;
 import com.habitarena.habit.entity.Category;
 import com.habitarena.habit.entity.Habit;
 import com.habitarena.habit.entity.HabitSchedule;
@@ -93,6 +94,15 @@ public class HabitService {
         Habit habit = habitRepository.findWithDetailsById(habitId).orElseThrow(HabitService::habitNotFound);
         accessGuard.requireOwner(habit.getUserId());
         return toResponse(habit);
+    }
+
+    /** Cho service khác hỏi, không có JWT nên userId do bên gọi truyền vào. Không phải của người này → 404. */
+    @Transactional(readOnly = true)
+    public HabitSummary getSummary(Long habitId, Long userId) {
+        return habitRepository.findById(habitId)
+                .filter(habit -> habit.getUserId().equals(userId))
+                .map(habit -> new HabitSummary(habit.getId(), habit.getTitle(), habit.getStatus()))
+                .orElseThrow(HabitService::habitNotFound);
     }
 
     /** Sửa thông tin và lịch. Thói quen đã lưu trữ không được sửa (409 HABIT_ARCHIVED). */
