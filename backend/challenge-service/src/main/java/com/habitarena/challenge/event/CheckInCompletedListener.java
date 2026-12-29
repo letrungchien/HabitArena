@@ -1,13 +1,14 @@
 package com.habitarena.challenge.event;
 
 import com.habitarena.challenge.config.CorrelationIdFilter;
+import com.habitarena.challenge.service.LeaderboardService;
 import com.habitarena.challenge.service.XpService;
 import org.slf4j.MDC;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 
-/** Nhận event check-in để cộng XP. Offset chỉ được commit sau khi transaction trong XpService đã commit. */
+/** Nhận event check-in để cộng XP rồi cập nhật bảng xếp hạng. Offset chỉ được commit sau khi cả hai đã xong. */
 @Component
 public class CheckInCompletedListener {
 
@@ -16,9 +17,11 @@ public class CheckInCompletedListener {
     private static final int MAX_EVENT_ID_LENGTH = 64;
 
     private final XpService xpService;
+    private final LeaderboardService leaderboardService;
 
-    public CheckInCompletedListener(XpService xpService) {
+    public CheckInCompletedListener(XpService xpService, LeaderboardService leaderboardService) {
         this.xpService = xpService;
+        this.leaderboardService = leaderboardService;
     }
 
     @KafkaListener(id = GROUP_ID, topics = CheckInCompleted.TOPIC)
@@ -30,6 +33,7 @@ public class CheckInCompletedListener {
         }
         try {
             xpService.awardCheckIn(event.eventId(), GROUP_ID, event.payload());
+            leaderboardService.refreshAfterEvent(event.eventId(), event.payload().userId());
         } finally {
             MDC.remove(CorrelationIdFilter.MDC_KEY);
         }

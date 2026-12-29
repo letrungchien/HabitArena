@@ -1,7 +1,11 @@
 package com.habitarena.challenge.support;
 
+import com.habitarena.challenge.repository.LeaderboardRepository;
+import com.habitarena.challenge.repository.LeaderboardStore;
 import com.habitarena.challenge.repository.ProcessedEventRepository;
 import com.habitarena.challenge.repository.XpLedgerRepository;
+import com.habitarena.challenge.service.LeaderboardService;
+import com.habitarena.challenge.service.UserSummaryService;
 import com.habitarena.challenge.service.XpService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -11,11 +15,12 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Profile test không có database: thay các bean cần database bằng mock.
- * Thêm bean mới có dùng database thì khai báo ở đây, không phải sửa từng lớp test.
+ * Profile test không có database và Redis: thay các bean cần chúng bằng mock.
+ * Thêm bean mới có dùng database hoặc Redis thì khai báo ở đây, không phải sửa từng lớp test.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@MockitoBean(types = {XpService.class, ProcessedEventRepository.class, XpLedgerRepository.class})
+@MockitoBean(types = {XpService.class, ProcessedEventRepository.class, XpLedgerRepository.class,
+        LeaderboardService.class, LeaderboardRepository.class, LeaderboardStore.class, UserSummaryService.class})
 public @interface MockDatabaseServices {
 }

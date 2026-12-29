@@ -142,6 +142,8 @@ Xem toàn bộ log của một request: `docker compose logs -f | grep <correlat
 | --- | --- | --- | --- |
 | `profile:{userId}` (auth-service) | 30 phút | `PUT /profile/me`, admin đổi vai trò | Đọc MySQL |
 | `categories:active` (habit-service) | 1 giờ | Admin sửa danh mục (API chưa có, khi làm phải xóa key này) | Đọc MySQL |
+| `user-summary:{userId}` (challenge-service) | 5 phút | Tự hết hạn, nên tên mới có thể hiện trễ tới 5 phút | Gọi auth-service |
+| `leaderboard:challenge:{id}` (challenge-service) | Không có | Đối soát ghi đè | Tính từ `xp_ledger` |
 
 Redis tắt thì `/actuator/health` báo `DOWN` nhưng `readiness` vẫn `UP` vì service vẫn phục vụ được. Ở profile `dev`, log `DEBUG` ghi `Cache hit` hoặc `Cache miss` cho mỗi lần đọc.
 
@@ -154,6 +156,8 @@ Redis tắt thì `/actuator/health` báo `DOWN` nhưng `readiness` vẫn `UP` v�
 **Sự kiện Kafka:** habit-service phát event, challenge-service nhận. Message là JSON có `eventId`, `eventType`, `payloadVersion`, `occurredAtUtc` và `payload`; danh sách topic ở `infrastructure/kafka/README.md`. Event được ghi vào bảng `outbox_events` cùng transaction với dữ liệu nghiệp vụ, sau đó job chạy mỗi giây (`habitarena.outbox.relay-cron`) gửi lên Kafka và đánh dấu `PUBLISHED`. Kafka tắt thì event vẫn ở trạng thái `NEW` và được gửi khi Kafka chạy lại. Event bị Kafka từ chối quá 10 lần thử lại thì thành `FAILED`, cần xem thủ công. Header `X-Correlation-Id` của message là mã truy vết của request đã tạo event. Consumer gặp lỗi tạm thời thì thử lại tới khi được, gặp message sai định dạng hoặc thiếu dữ liệu thì ghi log lỗi rồi bỏ qua.
 
 **Cộng XP (challenge-service):** mỗi check-in được cộng XP cho mọi thử thách `ACTIVE` mà người dùng đang tham gia và đã gắn thói quen đó, nếu ngày check-in nằm trong thời hạn thử thách. Kafka có thể giao một event nhiều lần, nên `processed_events` và `UNIQUE (event_id, challenge_id)` trên `xp_ledger` đảm bảo chỉ cộng một lần. `xp_ledger` chỉ thêm dòng mới và là nguồn chuẩn của điểm. `outbox_events` đã gửi và `processed_events` được dọn sau 30 ngày.
+
+**Bảng xếp hạng (challenge-service):** `GET /challenges/{challengeId}/leaderboard` đọc điểm từ Redis Sorted Set. Trên bảng là các thành viên `ACTIVE`, kể cả người chưa có XP; bằng điểm thì cùng hạng. Redis lỗi hoặc chưa có bảng thì tính từ `xp_ledger` và trả `source = MYSQL_FALLBACK`. Sau mỗi lần cộng XP, service đọc lại tổng điểm từ MySQL rồi ghi vào Redis thay vì cộng dồn bằng `ZINCRBY`, nên event lặp không làm sai điểm. Key `leaderboard:challenge:{id}:version` chặn điểm cũ ghi đè lên điểm mới khi nhiều luồng cùng ghi. Job đối soát chạy mỗi giờ (`habitarena.leaderboard.reconcile-cron`) cho các thử thách `ACTIVE`; admin có thể gọi `POST /admin/challenges/{challengeId}/leaderboard/reconcile`. Tên hiển thị lấy từ auth-service, không lấy được thì hiện "Thành viên".
 
 **Nhắc giữ chuỗi (habit-service):** job chạy mỗi 30 phút (`habitarena.reminder.cron`, giờ UTC), hỏi auth-service những người đang ở đúng giờ nhắc của họ, rồi ghi event nhắc cho từng thói quen đến lịch hôm nay, còn chuỗi và chưa check-in. `eventId` cố định `rem-{userId}-{habitId}-{ngày địa phương}` cùng `UNIQUE (event_id)` đảm bảo mỗi thói quen chỉ được nhắc một lần mỗi ngày.
 

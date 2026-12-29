@@ -2,7 +2,9 @@ package com.habitarena.challenge.event;
 
 import com.habitarena.challenge.KafkaContainerConfig;
 import com.habitarena.challenge.MySqlContainerConfig;
+import com.habitarena.challenge.RedisContainerConfig;
 import com.habitarena.challenge.repository.XpLedgerRepository;
+import com.habitarena.challenge.service.LeaderboardService;
 import com.habitarena.challenge.service.XpService;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
@@ -14,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaAdmin;
@@ -45,11 +48,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
- * T048, T049 (US-08.1, TC-10): event check-in đi qua Kafka và MySQL thật thành XP, gồm event trùng, lỗi giữa chừng
+ * T048, T049, T052 (US-08.1, TC-10): event check-in đi qua Kafka, MySQL và Redis thật thành XP và điểm xếp hạng, gồm event trùng, lỗi giữa chừng
  * và consumer khởi động lại. Không có Docker thì tự bỏ qua.
  */
 @SpringBootTest(properties = "spring.kafka.listener.auto-startup=true")
-@Import({MySqlContainerConfig.class, KafkaContainerConfig.class})
+@Import({MySqlContainerConfig.class, KafkaContainerConfig.class, RedisContainerConfig.class})
 @Testcontainers(disabledWithoutDocker = true)
 @ActiveProfiles("it")
 class CheckInXpIntegrationTest {
@@ -61,6 +64,10 @@ class CheckInXpIntegrationTest {
     private XpLedgerRepository xpLedgerRepository;
     @Autowired
     private XpService xpService;
+    @Autowired
+    private LeaderboardService leaderboardService;
+    @Autowired
+    private StringRedisTemplate redis;
     @Autowired
     private KafkaTemplate<String, String> template;
     @Autowired
@@ -129,6 +136,26 @@ class CheckInXpIntegrationTest {
         // Cùng người dùng nên cùng partition: event này xong thì các event trước cũng đã xong
         awaitProcessed(send(20, 2));
         assertThat(xpOf(challenge)).isEqualTo(21 + 22);
+    }
+
+    @Test
+    void duplicateAndReplayedEventsAddLeaderboardPointsOnce() throws Exception {
+        long challenge = joinedChallenge();
+        leaderboardService.reconcile(challenge);
+        String eventId = send(20, 1);
+        send(eventId, 20, 1);
+        awaitProcessed(send(20, 2));
+        awaitLeaderboard(challenge, 21 + 22);
+
+        MessageListenerContainer container = listeners.getListenerContainer(CheckInCompletedListener.GROUP_ID);
+        container.stop();
+        rewindOffsets();
+        container.start();
+        awaitProcessed(send(20, 3));
+        awaitLeaderboard(challenge, 21 + 22 + 23);
+        assertThat(xpOf(challenge)).isEqualTo(21 + 22 + 23);
+        assertThat(jdbcTemplate.queryForObject("SELECT current_streak FROM challenge_participants "
+                + "WHERE challenge_id = ?", Integer.class, challenge)).isEqualTo(1);
     }
 
     @Test
@@ -263,6 +290,12 @@ class CheckInXpIntegrationTest {
         await().atMost(Duration.ofSeconds(30)).until(() -> jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM processed_events WHERE event_id = ? AND consumer_group = 'challenge-xp'",
                 Integer.class, eventId) == 1);
+    }
+
+    /** Redis được ghi ngay sau khi MySQL commit nên phải chờ thêm một chút. */
+    private void awaitLeaderboard(long challengeId, double expected) {
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(redis.opsForZSet()
+                .score("leaderboard:challenge:" + challengeId, String.valueOf(userId))).isEqualTo(expected));
     }
 
     private void rewindOffsets() throws Exception {

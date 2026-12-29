@@ -16,19 +16,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * T017: challenge-service khởi động đầy đủ với MySQL thật và báo sẵn sàng khi đã kết nối được database.
- * Redis chưa dùng ở task này nên được tắt, readiness chỉ xét trạng thái ứng dụng và database.
+ * T017: challenge-service khởi động đầy đủ với MySQL và Redis thật và báo sẵn sàng khi đã kết nối được cả hai.
  * Máy không có Docker thì test tự bỏ qua (CI GitHub Actions có Docker nên luôn chạy).
  */
-@SpringBootTest(properties = {
-        "spring.autoconfigure.exclude="
-                + "org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,"
-                + "org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration",
-        "management.endpoint.health.group.readiness.include=readinessState,db",
-        "management.endpoint.health.group.readiness.show-components=always"
-})
+@SpringBootTest(properties = "management.endpoint.health.group.readiness.show-components=always")
 @AutoConfigureMockMvc
-@Import(MySqlContainerConfig.class)
+@Import({MySqlContainerConfig.class, RedisContainerConfig.class})
 @Testcontainers(disabledWithoutDocker = true)
 @ActiveProfiles("it")
 class ServiceStartupIntegrationTest {
@@ -39,11 +32,12 @@ class ServiceStartupIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void readinessIsUpWhenDatabaseIsReachable() throws Exception {
+    void readinessIsUpWhenDatabaseAndRedisAreReachable() throws Exception {
         mockMvc.perform(get("/actuator/health/readiness"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
-                .andExpect(jsonPath("$.components.db.status").value("UP"));
+                .andExpect(jsonPath("$.components.db.status").value("UP"))
+                .andExpect(jsonPath("$.components.redis.status").value("UP"));
     }
 
     @Test

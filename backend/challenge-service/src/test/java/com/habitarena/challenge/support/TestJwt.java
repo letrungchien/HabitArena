@@ -25,6 +25,10 @@ public final class TestJwt {
         return builder(Instant.now()).compact();
     }
 
+    public static String member(long userId) {
+        return builder(Instant.now()).subject(String.valueOf(userId)).compact();
+    }
+
     public static String admin() {
         return builder(Instant.now()).claim("role", "SYSTEM_ADMIN").compact();
     }

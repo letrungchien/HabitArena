@@ -37,6 +37,9 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
+      # Redis chỉ là bản đọc nhanh: chậm hơn mức này thì bỏ qua và đọc MySQL
+      connect-timeout: 500ms
+      timeout: 500ms
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
@@ -67,6 +70,9 @@ habitarena:
   processed-events:
     # Dọn event đã xử lý quá 30 ngày, 3:30 giờ UTC mỗi ngày; đặt "-" để tắt
     cleanup-cron: "0 30 3 * * *"
+  leaderboard:
+    # Đối soát bảng xếp hạng Redis với xp_ledger mỗi giờ; đặt "-" để tắt
+    reconcile-cron: "0 0 * * * *"
 
 # Mỗi dòng log kèm correlationId để nối log từ Gateway tới các service
 logging:

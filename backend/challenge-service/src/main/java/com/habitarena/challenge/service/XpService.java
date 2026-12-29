@@ -38,6 +38,7 @@ public class XpService {
             return;
         }
         int challenges = xpLedgerRepository.addCheckInXp(eventId, checkIn, clock.instant());
+        xpLedgerRepository.updateStreaks(eventId, checkIn.currentStreak());
         log.info("Event {}: user {} earned {} XP in {} challenge(s)", eventId, checkIn.userId(),
                 checkIn.baseXp() + checkIn.streakBonusXp(), challenges);
     }

@@ -10,3 +10,6 @@ habitarena:
     secret: test-secret-key-for-unit-tests-only-0123456789
   internal:
     token: test-internal-token
+  leaderboard:
+    # Test tự gọi đối soát, không để job chạy xen vào
+    reconcile-cron: "-"

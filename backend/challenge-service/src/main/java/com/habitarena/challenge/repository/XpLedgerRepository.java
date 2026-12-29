@@ -41,4 +41,16 @@ public class XpLedgerRepository {
                 .param("localDate", checkIn.localDate())
                 .update();
     }
+
+    /** Ghi streak mới nhất cho các thử thách vừa được cộng XP từ event này, để hiện trên bảng xếp hạng. */
+    public void updateStreaks(String eventId, int currentStreak) {
+        jdbcClient.sql("""
+                        UPDATE challenge_participants p
+                        JOIN xp_ledger x ON x.challenge_id = p.challenge_id AND x.user_id = p.user_id
+                        SET p.current_streak = ?
+                        WHERE x.event_id = ?
+                        """)
+                .params(currentStreak, eventId)
+                .update();
+    }
 }
