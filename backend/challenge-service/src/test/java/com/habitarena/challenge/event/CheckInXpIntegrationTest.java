@@ -104,7 +104,6 @@ class CheckInXpIntegrationTest {
     void ignoresChallengesThatDoNotCount() throws Exception {
         List<Long> skipped = new ArrayList<>();
         skipped.add(challenge("CANCELLED", "2026-12-01", "2026-12-31"));
-        skipped.add(challenge("UPCOMING", "2026-12-01", "2026-12-31"));
         skipped.add(challenge("ACTIVE", "2026-12-01", "2026-12-29"));
         skipped.add(challenge("ACTIVE", "2026-12-31", "2027-01-31"));
         skipped.forEach(id -> join(id, userId, HABIT, "ACTIVE"));
@@ -117,11 +116,16 @@ class CheckInXpIntegrationTest {
         // Hai đầu thời hạn đều được tính
         long oneDay = challenge("ACTIVE", "2026-12-30", "2026-12-30");
         join(oneDay, userId, HABIT, "ACTIVE");
+        // Ngày check-in nằm trong thời hạn thì vẫn tính, dù theo giờ của host là chưa bắt đầu hoặc đã kết thúc
+        long early = challenge("UPCOMING", "2026-12-30", "2026-12-31");
+        join(early, userId, HABIT, "ACTIVE");
+        long late = challenge("COMPLETED", "2026-12-01", "2026-12-30");
+        join(late, userId, HABIT, "ACTIVE");
 
         String eventId = send(10, 0);
         awaitProcessed(eventId);
         assertThat(jdbcTemplate.queryForList("SELECT challenge_id FROM xp_ledger WHERE event_id = ?",
-                Long.class, eventId)).containsExactly(oneDay);
+                Long.class, eventId)).containsExactlyInAnyOrder(oneDay, early, late);
         assertThat(xpOf(oneDay)).isEqualTo(10);
     }
 

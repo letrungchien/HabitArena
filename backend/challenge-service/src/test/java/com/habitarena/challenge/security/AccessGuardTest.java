@@ -8,6 +8,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.ZoneId;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,7 +70,8 @@ class AccessGuardTest {
     }
 
     private static void signIn(Long userId, String role) {
-        var user = new AuthenticatedUser(userId, "user" + userId + "@habitarena.vn", role);
+        var user = new AuthenticatedUser(userId, "user" + userId + "@habitarena.vn", role,
+                ZoneId.of("Asia/Ho_Chi_Minh"));
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 user, null, List.of(new SimpleGrantedAuthority("ROLE_" + role))));
     }

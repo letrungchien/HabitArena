@@ -1,5 +1,9 @@
 package com.habitarena.challenge.exception;
 
+import com.habitarena.challenge.dto.response.ErrorResponse.ErrorDetail;
+
+import java.util.List;
+
 /**
  * Lỗi nghiệp vụ có mã lỗi rõ ràng. Service ném exception này, GlobalExceptionHandler
  * chuyển thành ErrorResponse với HTTP status tương ứng.
@@ -7,17 +11,28 @@ package com.habitarena.challenge.exception;
 public class BusinessException extends RuntimeException {
 
     private final ErrorCode errorCode;
+    private final transient List<ErrorDetail> details;
 
     public BusinessException(ErrorCode errorCode) {
         this(errorCode, errorCode.getDefaultMessage());
     }
 
     public BusinessException(ErrorCode errorCode, String message) {
+        this(errorCode, message, List.of());
+    }
+
+    /** Kèm trường bị sai, ví dụ endDate trước startDate. */
+    public BusinessException(ErrorCode errorCode, String message, List<ErrorDetail> details) {
         super(message);
         this.errorCode = errorCode;
+        this.details = details;
     }
 
     public ErrorCode getErrorCode() {
         return errorCode;
+    }
+
+    public List<ErrorDetail> getDetails() {
+        return details;
     }
 }

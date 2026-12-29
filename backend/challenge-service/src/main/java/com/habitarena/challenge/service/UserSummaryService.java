@@ -25,6 +25,8 @@ import java.util.Map;
 public class UserSummaryService {
 
     static final String UNKNOWN_NAME = "Thành viên";
+    /** Giới hạn của auth-service. */
+    private static final int MAX_IDS_PER_CALL = 200;
     private static final Duration TTL = Duration.ofMinutes(5);
     private static final Logger log = LoggerFactory.getLogger(UserSummaryService.class);
 
@@ -49,10 +51,13 @@ public class UserSummaryService {
         List<Long> missing = ids.stream().filter(id -> !found.containsKey(id)).toList();
         if (!missing.isEmpty()) {
             try {
-                List<UserSummary> loaded = authUserClient.findSummaries(missing);
-                loaded.forEach(user -> found.put(user.userId(), user));
-                if (cacheAvailable) {
-                    writeCache(loaded);
+                for (int from = 0; from < missing.size(); from += MAX_IDS_PER_CALL) {
+                    List<UserSummary> loaded = authUserClient.findSummaries(
+                            missing.subList(from, Math.min(from + MAX_IDS_PER_CALL, missing.size())));
+                    loaded.forEach(user -> found.put(user.userId(), user));
+                    if (cacheAvailable) {
+                        writeCache(loaded);
+                    }
                 }
             } catch (RestClientException ex) {
                 log.warn("Could not load user names from auth-service: {}", ex.getMessage());

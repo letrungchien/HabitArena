@@ -34,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * Điểm ghi vào Redis luôn là tổng đọc lại từ xp_ledger chứ không cộng dồn, nên gọi lặp bao nhiêu lần cũng không
  * cộng trùng. Không đặt @Transactional ở lớp này: mỗi lần đọc MySQL phải thấy dữ liệu mới nhất đã commit sau khi
- * đọc version của Redis. Nơi gọi refreshMember hoặc reconcile cũng phải commit xong trước khi gọi.
+ * đọc version của Redis. Nơi gọi các hàm refresh hoặc reconcile cũng phải commit xong trước khi gọi.
  */
 @Service
 public class LeaderboardService {
@@ -99,6 +99,19 @@ public class LeaderboardService {
             log.warn("Could not update leaderboard {} in Redis: {}", challengeId, ex.getMessage());
         }
         stale.add(challengeId);
+    }
+
+    /**
+     * Dựng lại bảng sau khi transaction tham gia hoặc rời đã commit, để người đã rời biến mất ngay (US-07.4).
+     * Redis lỗi thì không ném lỗi, lần đọc sau tự dựng lại.
+     */
+    public void refreshMembers(long challengeId) {
+        try {
+            rebuild(challengeId);
+        } catch (DataAccessException ex) {
+            log.warn("Could not rebuild leaderboard {} in Redis: {}", challengeId, ex.getMessage());
+            stale.add(challengeId);
+        }
     }
 
     /** Admin đối soát một thử thách (US-08.3). Redis lỗi thì báo 503 vì chưa sửa được gì. */

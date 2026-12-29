@@ -19,17 +19,20 @@ public class XpLedgerRepository {
     }
 
     /**
-     * Cộng XP của một check-in cho mọi thử thách đang diễn ra mà người dùng gắn thói quen này (US-08.1), mỗi thử
-     * thách một dòng. Thử thách đã có dòng của event thì bỏ qua. Trả về số thử thách được cộng.
+     * Cộng XP của một check-in cho mọi thử thách mà người dùng gắn thói quen này (US-08.1), mỗi thử thách một
+     * dòng. Thử thách đã có dòng của event thì bỏ qua. Trả về số thử thách được cộng.
+     *
+     * "Đang diễn ra" xét theo ngày check-in chứ không theo cột status: status đổi lúc nửa đêm của host, còn người
+     * ở múi giờ khác có thể bắt đầu sớm hơn hoặc kết thúc muộn hơn, và Kafka có thể giao event trễ.
      */
     public int addCheckInXp(String eventId, CheckInCompleted checkIn, Instant now) {
         return jdbcClient.sql("""
-                        INSERT INTO xp_ledger (event_id, user_id, challenge_id, delta_xp, reason, created_at)
-                        SELECT :eventId, p.user_id, p.challenge_id, :deltaXp, 'DAILY_CHECK_IN', :now
+                        INSERT INTO xp_ledger (event_id, user_id, challenge_id, delta_xp, reason, local_date, created_at)
+                        SELECT :eventId, p.user_id, p.challenge_id, :deltaXp, 'DAILY_CHECK_IN', :localDate, :now
                         FROM challenge_participants p
                         JOIN challenges c ON c.id = p.challenge_id
                         WHERE p.user_id = :userId AND p.linked_habit_id = :habitId AND p.status = 'ACTIVE'
-                          AND c.status = 'ACTIVE' AND :localDate BETWEEN c.start_date AND c.end_date
+                          AND c.status <> 'CANCELLED' AND :localDate BETWEEN c.start_date AND c.end_date
                           AND NOT EXISTS (SELECT 1 FROM xp_ledger x
                                           WHERE x.event_id = :eventId AND x.challenge_id = p.challenge_id)
                         """)

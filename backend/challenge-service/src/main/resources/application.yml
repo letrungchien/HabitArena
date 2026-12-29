@@ -67,6 +67,9 @@ habitarena:
     services:
       auth: ${AUTH_SERVICE_URL:http://localhost:8081}
       habit: ${HABIT_SERVICE_URL:http://localhost:8082}
+  challenge:
+    # Đổi UPCOMING → ACTIVE → COMPLETED. Mọi múi giờ lệch nhau bội số của 15 phút; đặt "-" để tắt
+    status-cron: "0 */15 * * * *"
   processed-events:
     # Dọn event đã xử lý quá 30 ngày, 3:30 giờ UTC mỗi ngày; đặt "-" để tắt
     cleanup-cron: "0 30 3 * * *"

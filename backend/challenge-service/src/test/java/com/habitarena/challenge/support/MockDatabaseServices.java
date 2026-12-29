@@ -1,10 +1,14 @@
 package com.habitarena.challenge.support;
 
+import com.habitarena.challenge.repository.ChallengeRepository;
 import com.habitarena.challenge.repository.LeaderboardRepository;
 import com.habitarena.challenge.repository.LeaderboardStore;
+import com.habitarena.challenge.repository.ParticipantRepository;
 import com.habitarena.challenge.repository.ProcessedEventRepository;
 import com.habitarena.challenge.repository.XpLedgerRepository;
+import com.habitarena.challenge.service.ChallengeService;
 import com.habitarena.challenge.service.LeaderboardService;
+import com.habitarena.challenge.service.ParticipationService;
 import com.habitarena.challenge.service.UserSummaryService;
 import com.habitarena.challenge.service.XpService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -21,6 +25,7 @@ import java.lang.annotation.Target;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @MockitoBean(types = {XpService.class, ProcessedEventRepository.class, XpLedgerRepository.class,
-        LeaderboardService.class, LeaderboardRepository.class, LeaderboardStore.class, UserSummaryService.class})
+        LeaderboardService.class, LeaderboardRepository.class, LeaderboardStore.class, UserSummaryService.class,
+        ChallengeService.class, ParticipationService.class, ChallengeRepository.class, ParticipantRepository.class})
 public @interface MockDatabaseServices {
 }
