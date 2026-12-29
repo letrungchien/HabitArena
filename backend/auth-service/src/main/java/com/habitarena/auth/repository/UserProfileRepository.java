@@ -1,5 +1,6 @@
 package com.habitarena.auth.repository;
 
+import com.habitarena.auth.dto.response.PublicUser;
 import com.habitarena.auth.dto.response.ReminderCandidate;
 import com.habitarena.auth.entity.UserProfile;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -20,6 +21,13 @@ public interface UserProfileRepository extends JpaRepository<UserProfile, Long> 
     Optional<UserProfile> findWithUserByUserId(Long userId);
 
     List<UserProfile> findByUserIdIn(Collection<Long> userIds);
+
+    /** Tên hiển thị và avatar, không kèm email hay cài đặt riêng của người dùng. */
+    @Query("""
+            SELECT new com.habitarena.auth.dto.response.PublicUser(p.user.id, p.displayName, p.avatarUrl)
+            FROM UserProfile p WHERE p.user.id IN :userIds
+            """)
+    List<PublicUser> findSummaries(@Param("userIds") Collection<Long> userIds);
 
     /** Các múi giờ đang có người bật nhắc. */
     @Query("SELECT DISTINCT p.timezoneIana FROM UserProfile p WHERE p.reminderEnabled = TRUE")

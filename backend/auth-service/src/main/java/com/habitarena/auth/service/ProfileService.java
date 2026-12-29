@@ -3,6 +3,7 @@ package com.habitarena.auth.service;
 import com.habitarena.auth.config.CacheConfig;
 import com.habitarena.auth.dto.request.UpdateProfileRequest;
 import com.habitarena.auth.dto.response.ProfileResponse;
+import com.habitarena.auth.dto.response.PublicUser;
 import com.habitarena.auth.entity.UserProfile;
 import com.habitarena.auth.exception.ResourceNotFoundException;
 import com.habitarena.auth.repository.UserProfileRepository;
@@ -12,9 +13,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.Collection;
+import java.util.List;
+
 /**
- * Xem và cập nhật hồ sơ (US-03.1, US-03.2). Mọi hàm nhận userId lấy từ JWT của người đang đăng nhập,
+ * Xem và cập nhật hồ sơ (US-03.1, US-03.2). Các hàm về hồ sơ nhận userId lấy từ JWT của người đang đăng nhập,
  * không bao giờ từ dữ liệu client gửi, nên không có cách nào đọc hay sửa hồ sơ người khác qua đây.
+ * Riêng getSummaries chỉ phục vụ API nội bộ và chỉ trả tên hiển thị, avatar.
  */
 @Service
 public class ProfileService {
@@ -23,6 +28,12 @@ public class ProfileService {
 
     public ProfileService(UserProfileRepository profileRepository) {
         this.profileRepository = profileRepository;
+    }
+
+    /** Người dùng không tồn tại thì không có trong kết quả. */
+    @Transactional(readOnly = true)
+    public List<PublicUser> getSummaries(Collection<Long> userIds) {
+        return profileRepository.findSummaries(userIds);
     }
 
     @Cacheable(cacheNames = CacheConfig.PROFILE, key = "#currentUserId")
