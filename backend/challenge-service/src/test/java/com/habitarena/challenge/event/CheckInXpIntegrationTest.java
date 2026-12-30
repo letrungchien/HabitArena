@@ -29,6 +29,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -78,6 +79,8 @@ class CheckInXpIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     private long userId;
+    /** Mỗi event mới lùi một ngày vì mỗi ngày chỉ được cộng XP một lần; gửi lại cùng event thì giữ nguyên ngày. */
+    private final Map<String, LocalDate> dates = new HashMap<>();
 
     @BeforeEach
     void setUp() {
@@ -127,6 +130,28 @@ class CheckInXpIntegrationTest {
         assertThat(jdbcTemplate.queryForList("SELECT challenge_id FROM xp_ledger WHERE event_id = ?",
                 Long.class, eventId)).containsExactlyInAnyOrder(oneDay, early, late);
         assertThat(xpOf(oneDay)).isEqualTo(10);
+    }
+
+    @Test
+    void onlyTheFirstCheckInOfADayCounts() throws Exception {
+        long both = joinedChallenge();
+        String first = send(20, 1);
+        String sameDay = UUID.randomUUID().toString();
+        dates.put(sameDay, dates.get(first));
+        send(sameDay, 30, 5);
+        awaitProcessed(sameDay);
+        assertThat(xpOf(both)).isEqualTo(21);
+        assertThat(jdbcTemplate.queryForList("SELECT event_id FROM xp_ledger WHERE challenge_id = ?",
+                String.class, both)).containsExactly(first);
+
+        // Thử thách khác chưa có XP trong ngày đó thì vẫn được cộng
+        long other = joinedChallenge();
+        String third = UUID.randomUUID().toString();
+        dates.put(third, dates.get(first));
+        send(third, 20, 0);
+        awaitProcessed(third);
+        assertThat(xpOf(other)).isEqualTo(20);
+        assertThat(xpOf(both)).isEqualTo(21);
     }
 
     // ---------------------------------------------------------------- Event trùng
@@ -280,9 +305,13 @@ class CheckInXpIntegrationTest {
                 {"eventId": "%s", "eventType": "CheckInCompleted", "payloadVersion": "v1",
                  "occurredAtUtc": "2026-12-30T14:10:05Z",
                  "payload": {"checkInId": 1, "habitId": %d, "habitTitle": "Đọc sách", "userId": %d,
-                             "displayName": null, "localDate": "2026-12-30", "achievedValue": 30, "completed": true,
+                             "displayName": null, "localDate": "%s", "achievedValue": 30, "completed": true,
                              "currentStreak": 1, "baseXp": %d, "streakBonusXp": %d}}
-                """.formatted(eventId, HABIT, userId, baseXp, bonusXp));
+                """.formatted(eventId, HABIT, userId, dateOf(eventId), baseXp, bonusXp));
+    }
+
+    private LocalDate dateOf(String eventId) {
+        return dates.computeIfAbsent(eventId, id -> LocalDate.of(2026, 12, 30).minusDays(dates.size()));
     }
 
     private void sendRaw(String value) throws Exception {

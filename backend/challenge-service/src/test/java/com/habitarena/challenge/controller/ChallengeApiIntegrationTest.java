@@ -357,6 +357,8 @@ class ChallengeApiIntegrationTest {
                 .andExpect(jsonPath("$.data.totalXp").value(10));
         assertThat(streakOf(id, member)).isNull();
         checkIn(member, HABIT, "2026-12-31", 100);
+        // Đổi thói quen rồi check-in lại trong cùng ngày thì không được thêm XP
+        checkIn(member, OTHER_HABIT, "2026-12-30", 50);
         checkIn(member, OTHER_HABIT, "2026-12-31", 20);
         send(member, patch(mine), Map.of("linkedHabitId", OTHER_HABIT))
                 .andExpect(jsonPath("$.data.totalXp").value(30));
@@ -400,14 +402,12 @@ class ChallengeApiIntegrationTest {
         join(third, challenge.at("/inviteCode").asText(), OTHER_HABIT).andExpect(status().isOk());
         checkIn(member, HABIT, "2026-12-30", 10);
         checkIn(member, HABIT, "2026-12-31", 11);
-        // Hai check-in trong cùng một ngày chỉ là một ngày
-        checkIn(member, HABIT, "2026-12-31", 5);
 
         send(member, get(url)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].userId", contains((int) host, (int) member, (int) third)))
                 .andExpect(jsonPath("$.data[*].roleInChallenge", contains("HOST", "MEMBER", "MEMBER")))
                 .andExpect(jsonPath("$.data[1].displayName").value("Tên " + member))
-                .andExpect(jsonPath("$.data[1].totalXp").value(26))
+                .andExpect(jsonPath("$.data[1].totalXp").value(21))
                 .andExpect(jsonPath("$.data[1].checkInDays").value(2))
                 .andExpect(jsonPath("$.data[1].linkedHabitId").value(HABIT))
                 .andExpect(jsonPath("$.data[2].linkedHabitId").isEmpty())

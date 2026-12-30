@@ -65,6 +65,8 @@ class LeaderboardIntegrationTest {
 
     private static final long HABIT = 12;
     private static final AtomicLong NEXT_USER_ID = new AtomicLong(1_000);
+    /** Mỗi ngày chỉ được cộng XP một lần nên mỗi check-in dùng một ngày khác. */
+    private static final AtomicLong NEXT_DAY = new AtomicLong();
 
     @MockitoBean
     private AuthUserClient authUserClient;
@@ -346,7 +348,7 @@ class LeaderboardIntegrationTest {
     private long challenge(String status) {
         String inviteCode = UUID.randomUUID().toString().substring(0, 32);
         jdbcTemplate.update("INSERT INTO challenges (host_user_id, title, invite_code, target_rule, start_date, "
-                        + "end_date, status) VALUES (?, 'Đọc sách', ?, 'Mỗi ngày', '2026-12-01', '2026-12-31', ?)",
+                        + "end_date, status) VALUES (?, 'Đọc sách', ?, 'Mỗi ngày', '2026-12-01', '2027-12-31', ?)",
                 NEXT_USER_ID.incrementAndGet(), inviteCode, status);
         return jdbcTemplate.queryForObject("SELECT id FROM challenges WHERE invite_code = ?", Long.class, inviteCode);
     }
@@ -366,8 +368,8 @@ class LeaderboardIntegrationTest {
     }
 
     private static CheckInCompleted payload(long user, int xp, int streak) {
-        return new CheckInCompleted(1L, HABIT, "Đọc sách", user, null, LocalDate.of(2026, 12, 30), 30, true, streak,
-                xp, 0);
+        LocalDate date = LocalDate.of(2026, 12, 1).plusDays(NEXT_DAY.getAndIncrement() % 365);
+        return new CheckInCompleted(1L, HABIT, "Đọc sách", user, null, date, 30, true, streak, xp, 0);
     }
 
     private JsonNode board(long viewer, int limit) throws Exception {

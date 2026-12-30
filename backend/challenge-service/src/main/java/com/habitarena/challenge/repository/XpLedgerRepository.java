@@ -20,7 +20,10 @@ public class XpLedgerRepository {
 
     /**
      * Cộng XP của một check-in cho mọi thử thách mà người dùng gắn thói quen này (US-08.1), mỗi thử thách một
-     * dòng. Thử thách đã có dòng của event thì bỏ qua. Trả về số thử thách được cộng.
+     * dòng. Trả về số thử thách được cộng.
+     *
+     * Mỗi người chỉ được cộng XP một lần mỗi ngày trong một thử thách, tính check-in đến trước: đổi thói quen gắn kèm
+     * rồi check-in tiếp không được thêm XP. Event của một người luôn vào cùng partition nên được xử lý lần lượt.
      *
      * "Đang diễn ra" xét theo ngày check-in chứ không theo cột status: status đổi lúc nửa đêm của host, còn người
      * ở múi giờ khác có thể bắt đầu sớm hơn hoặc kết thúc muộn hơn, và Kafka có thể giao event trễ.
@@ -34,7 +37,9 @@ public class XpLedgerRepository {
                         WHERE p.user_id = :userId AND p.linked_habit_id = :habitId AND p.status = 'ACTIVE'
                           AND c.status <> 'CANCELLED' AND :localDate BETWEEN c.start_date AND c.end_date
                           AND NOT EXISTS (SELECT 1 FROM xp_ledger x
-                                          WHERE x.event_id = :eventId AND x.challenge_id = p.challenge_id)
+                                          WHERE x.challenge_id = p.challenge_id
+                                            AND (x.event_id = :eventId
+                                                 OR (x.user_id = p.user_id AND x.local_date = :localDate)))
                         """)
                 .param("eventId", eventId)
                 .param("deltaXp", checkIn.baseXp() + checkIn.streakBonusXp())
