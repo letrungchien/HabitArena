@@ -77,6 +77,14 @@ async function refreshAccessToken(): Promise<string> {
   return tokens.accessToken;
 }
 
+/** Xin access token mới, dùng chung cho REST và WebSocket. */
+export function renewAccessToken(): Promise<string> {
+  refreshPromise ??= refreshAccessToken().finally(() => {
+    refreshPromise = null;
+  });
+  return refreshPromise;
+}
+
 /** Hết phiên đăng nhập: xoá token và chuyển về /login, nhớ trang đang đứng để quay lại sau. */
 function handleSessionExpired(): void {
   if (typeof window !== "undefined") markSessionExpired();
@@ -111,10 +119,7 @@ api.interceptors.response.use(
 
     original._retry = true;
     try {
-      refreshPromise ??= refreshAccessToken().finally(() => {
-        refreshPromise = null;
-      });
-      const newAccessToken = await refreshPromise;
+      const newAccessToken = await renewAccessToken();
       original.headers.set("Authorization", `Bearer ${newAccessToken}`);
       return api(original as AxiosRequestConfig);
     } catch (refreshError) {
