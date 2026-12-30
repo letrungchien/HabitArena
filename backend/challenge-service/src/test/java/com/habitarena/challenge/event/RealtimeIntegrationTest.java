@@ -20,6 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -30,6 +31,7 @@ import org.springframework.messaging.simp.user.SimpUser;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Clock;
@@ -48,7 +50,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
- * T057, T058, T059 (US-09.1, US-09.2, TC-12, TC-13): client STOMP thật nối vào /ws, event đi qua Kafka, MySQL và Redis
+ * T057, T058, T059, T060 (US-09.1, US-09.2, TC-12, TC-13): client STOMP thật nối vào /ws, event đi qua Kafka, MySQL và Redis
  * thật; chỉ auth-service và đồng hồ là giả. Không có Docker thì tự bỏ qua.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
@@ -78,6 +80,10 @@ class RealtimeIntegrationTest {
     private SimpUserRegistry userRegistry;
     @Autowired
     private TestRestTemplate rest;
+    @Autowired
+    private StringRedisTemplate redis;
+    @Autowired
+    private GenericContainer<?> redisContainer;
 
     private final List<StompTestClient> clients = new ArrayList<>();
     private long host;
@@ -184,6 +190,53 @@ class RealtimeIntegrationTest {
         memberBrowser.next(leaderboard);
         assertThat(memberBrowser.pending(NOTIFICATIONS)).isZero();
         assertThat(notificationsOf(member)).isZero();
+    }
+
+    /** T060 (TC-12): sau khi đổi hạng, trình duyệt, Redis và REST phải cho cùng một kết quả. */
+    @Test
+    void overtakingShowsTheSameBoardInBrowserRedisAndRest() throws Exception {
+        String leaderboard = "/topic/challenges/" + challenge + "/leaderboard";
+        StompTestClient browser = online(member, leaderboard);
+        sendCheckIn(UUID.randomUUID().toString(), 905, "2026-12-30");
+        assertThat(browser.next(leaderboard).at("/data/top/0/userId").asLong()).isEqualTo(member);
+
+        // Host bằng điểm rồi vượt lên
+        sendCheckIn(UUID.randomUUID().toString(), 906, host, HABIT + 1, "2026-12-29");
+        assertThat(browser.next(leaderboard).at("/data/top")).extracting(entry -> entry.at("/rank").asInt())
+                .containsExactly(1, 1);
+        sendCheckIn(UUID.randomUUID().toString(), 907, host, HABIT + 1, "2026-12-30");
+        JsonNode top = browser.next(leaderboard).at("/data/top");
+        assertThat(top).extracting(entry -> entry.at("/userId").asLong()).containsExactly(host, member);
+        assertThat(top).extracting(entry -> entry.at("/rank").asInt()).containsExactly(1, 2);
+
+        assertThat(redis.opsForZSet().reverseRange("leaderboard:challenge:" + challenge, 0, -1))
+                .containsExactly(String.valueOf(host), String.valueOf(member));
+        assertThat(pointsInRedis(host)).isEqualTo(52);
+        assertThat(pointsInRedis(member)).isEqualTo(26);
+        JsonNode board = boardOf(member);
+        assertThat(board.at("/source").asText()).isEqualTo("REDIS");
+        assertThat(board.at("/entries")).isEqualTo(top);
+        assertThat(board.at("/me/rank").asInt()).isEqualTo(2);
+    }
+
+    /** T060: Redis lỗi thì check-in vẫn được cộng và đẩy ngay với điểm từ MySQL, Redis hồi phục thì khớp lại. */
+    @Test
+    void redisOutageDoesNotStopLiveUpdates() throws Exception {
+        String leaderboard = "/topic/challenges/" + challenge + "/leaderboard";
+        StompTestClient browser = online(host, leaderboard);
+        sendCheckIn(UUID.randomUUID().toString(), 908, "2026-12-29");
+        browser.next(leaderboard);
+
+        var docker = redisContainer.getDockerClient();
+        docker.pauseContainerCmd(redisContainer.getContainerId()).exec();
+        try {
+            sendCheckIn(UUID.randomUUID().toString(), 909, "2026-12-30");
+            assertThat(browser.next(leaderboard).at("/data/top/0/totalXp").asInt()).isEqualTo(52);
+        } finally {
+            docker.unpauseContainerCmd(redisContainer.getContainerId()).exec();
+        }
+        assertThat(boardOf(host).at("/entries/0/totalXp").asInt()).isEqualTo(52);
+        assertThat(pointsInRedis(member)).isEqualTo(52);
     }
 
     @Test
@@ -316,13 +369,18 @@ class RealtimeIntegrationTest {
     }
 
     private void sendCheckIn(String eventId, long checkInId, String localDate) throws Exception {
-        send(CheckInCompleted.TOPIC, member, """
+        sendCheckIn(eventId, checkInId, member, HABIT, localDate);
+    }
+
+    private void sendCheckIn(String eventId, long checkInId, long userId, long habitId, String localDate)
+            throws Exception {
+        send(CheckInCompleted.TOPIC, userId, """
                 {"eventId": "%s", "eventType": "CheckInCompleted", "payloadVersion": "v1",
                  "occurredAtUtc": "2026-12-30T14:00:05Z",
                  "payload": {"checkInId": %d, "habitId": %d, "habitTitle": "Đọc sách", "userId": %d,
                              "displayName": null, "localDate": "%s", "achievedValue": 30, "completed": true,
                              "currentStreak": 6, "baseXp": 20, "streakBonusXp": 6}}
-                """.formatted(eventId, checkInId, HABIT, member, localDate));
+                """.formatted(eventId, checkInId, habitId, userId, localDate));
     }
 
     private void sendReminder(String eventId, long userId, String localDate) throws Exception {
@@ -351,6 +409,15 @@ class RealtimeIntegrationTest {
     private int notificationsOf(long userId) {
         return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM notifications WHERE user_id = ?", Integer.class,
                 userId);
+    }
+
+    private Double pointsInRedis(long userId) {
+        return redis.opsForZSet().score("leaderboard:challenge:" + challenge, String.valueOf(userId));
+    }
+
+    private JsonNode boardOf(long userId) {
+        return rest.exchange("/api/v1/challenges/" + challenge + "/leaderboard", HttpMethod.GET, as(userId),
+                JsonNode.class).getBody().at("/data");
     }
 
     private List<JsonNode> listOf(long userId) {
