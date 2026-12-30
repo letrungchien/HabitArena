@@ -6,6 +6,8 @@ interface HabitListProps {
   habits: TodayHabit[];
   /** Thói quen đang bị cảnh báo sắp mất chuỗi (tô đỏ thanh tiến độ) */
   atRiskId: number | null;
+  /** Thói quen được mở từ cảnh báo sắp mất chuỗi, viền nổi bật tới khi check-in xong */
+  focusId: number | null;
   /** Id thói quen đang gửi check-in */
   pendingId: number | null;
   /** Chuỗi mới của thói quen vừa check-in, để hiện "🔥" bay lên */
@@ -19,6 +21,7 @@ interface HabitListProps {
 export function HabitList({
   habits,
   atRiskId,
+  focusId,
   pendingId,
   streakBursts,
   onCheckIn,
@@ -48,7 +51,10 @@ export function HabitList({
           {sorted.map((habit, i) => (
             <li
               key={habit.id}
-              className="motion-safe:animate-fade-up"
+              id={`habit-${habit.id}`}
+              className={`scroll-mt-24 rounded-[16px] motion-safe:animate-fade-up ${
+                habit.id === focusId && !habit.checkedInToday ? "ring-3 ring-primary-500" : ""
+              }`}
               style={{ animationDelay: `${0.3 + i * 0.06}s` }}
             >
               <HabitRow

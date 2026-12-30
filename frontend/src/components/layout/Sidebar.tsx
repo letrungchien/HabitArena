@@ -5,10 +5,13 @@ import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/brand/Logo";
 import { NavIcon } from "@/components/icons/NavIcon";
 import { NAV_ITEMS, isNavActive } from "@/constants/navigation";
+import { UnreadBadge } from "@/features/notifications/components/UnreadBadge";
+import { useNotifications } from "@/features/notifications/NotificationProvider";
 
 /** Sidebar trái cố định, chỉ hiện từ màn hình ≥ 768px (md). */
 export function Sidebar() {
   const pathname = usePathname();
+  const { unreadCount } = useNotifications();
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white md:flex lg:w-72">
@@ -39,6 +42,7 @@ export function Sidebar() {
                 >
                   <NavIcon name={item.icon} className="size-5" />
                   {item.label}
+                  {item.href === "/notifications" && <UnreadBadge count={unreadCount} className="ml-auto" />}
                 </Link>
               </li>
             );

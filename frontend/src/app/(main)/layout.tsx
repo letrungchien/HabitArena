@@ -4,6 +4,7 @@ import { Header } from "@/components/layout/Header";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { AuthLoading } from "@/features/auth/components/AuthLoading";
 import { RequireAuth } from "@/features/auth/components/RequireAuth";
+import { NotificationProvider } from "@/features/notifications/NotificationProvider";
 
 /**
  * Layout cho các màn hình sau đăng nhập.
@@ -15,7 +16,9 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   return (
     <Suspense fallback={<AuthLoading />}>
       <RequireAuth>
-        <AppShell>{children}</AppShell>
+        <NotificationProvider>
+          <AppShell>{children}</AppShell>
+        </NotificationProvider>
       </RequireAuth>
     </Suspense>
   );

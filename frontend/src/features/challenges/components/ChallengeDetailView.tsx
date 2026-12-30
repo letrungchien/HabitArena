@@ -154,20 +154,23 @@ export function ChallengeDetailView({ challengeId }: { challengeId: number }) {
           )}
         </dl>
 
-        {(!host || !closed) && (
-          <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-100 pt-5">
-            {host ? (
+        <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-100 pt-5">
+          <Link href={`/leaderboard?challenge=${challenge.id}`} className={PRIMARY_BUTTON}>
+            Xem bảng xếp hạng
+          </Link>
+          {host ? (
+            !closed && (
               <>
                 <button type="button" onClick={() => open("edit")} className={SECONDARY_BUTTON}>
                   Sửa thử thách
                 </button>
                 <DangerButton label="Hủy thử thách" onClick={() => open("cancel")} />
               </>
-            ) : (
-              <DangerButton label="Rời thử thách" onClick={() => open("leave")} />
-            )}
-          </div>
-        )}
+            )
+          ) : (
+            <DangerButton label="Rời thử thách" onClick={() => open("leave")} />
+          )}
+        </div>
       </section>
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">

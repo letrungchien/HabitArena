@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -34,6 +35,7 @@ import type { TodayHabit, TodayOverview } from "@/types/today";
 export function TodayView() {
   const { user } = useAuth();
   const now = useNow();
+  const focusId = Number(useSearchParams().get("habit")) || null;
   const { toast, show, dismiss } = useToast();
 
   const [overview, setOverview] = useState<TodayOverview | null>(null);
@@ -78,6 +80,12 @@ export function TodayView() {
       void load();
     }
   }, [tz, today, load]);
+
+  // Mở từ cảnh báo sắp mất chuỗi: cuộn tới đúng thói quen khi danh sách đã hiện
+  const loaded = overview !== null;
+  useEffect(() => {
+    if (loaded && focusId) document.getElementById(`habit-${focusId}`)?.scrollIntoView({ block: "center" });
+  }, [loaded, focusId]);
 
   const habits = useMemo(() => overview?.habits ?? [], [overview]);
   const doneCount = habits.filter((h) => h.checkedInToday).length;
@@ -182,6 +190,7 @@ export function TodayView() {
           <HabitList
             habits={habits}
             atRiskId={atRisk?.id ?? null}
+            focusId={focusId}
             pendingId={pendingId}
             streakBursts={streakBursts}
             onCheckIn={handleCheckIn}

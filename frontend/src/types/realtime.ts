@@ -1,3 +1,4 @@
+import type { LeaderboardEntry } from "@/types/leaderboard";
 import type { Notification } from "@/types/notification";
 
 // Message server đẩy qua WebSocket (API contract phần II mục 1.3)
@@ -7,15 +8,6 @@ interface RealtimeMessage<Type extends string, Data> {
   version: number;
   occurredAtUtc: string;
   data: Data;
-}
-
-export interface LeaderboardEntry {
-  rank: number;
-  userId: number;
-  displayName: string;
-  avatarUrl: string | null;
-  totalXp: number;
-  currentStreak: number | null;
 }
 
 export type LeaderboardUpdated = RealtimeMessage<
