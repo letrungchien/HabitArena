@@ -10,4 +10,11 @@ import java.time.Instant;
  */
 public record EventEnvelope<T>(String eventId, String eventType, String payloadVersion, Instant occurredAtUtc,
                                T payload) {
+
+    private static final int MAX_EVENT_ID_LENGTH = 64;
+
+    /** Database từ chối eventId rỗng hoặc quá dài, nên phải loại trước khi ghi processed_events. */
+    boolean hasValidId() {
+        return eventId != null && !eventId.isBlank() && eventId.length() <= MAX_EVENT_ID_LENGTH;
+    }
 }

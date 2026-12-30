@@ -2,26 +2,37 @@ package com.habitarena.challenge.event;
 
 import com.habitarena.challenge.config.CorrelationIdFilter;
 import com.habitarena.challenge.service.LeaderboardService;
+import com.habitarena.challenge.service.RealtimePublisher;
+import com.habitarena.challenge.service.UserSummaryService;
 import com.habitarena.challenge.service.XpService;
 import org.slf4j.MDC;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 
-/** Nhận event check-in để cộng XP rồi cập nhật bảng xếp hạng. Offset chỉ được commit sau khi cả hai đã xong. */
+import java.util.List;
+
+/**
+ * Nhận event check-in để cộng XP, cập nhật bảng xếp hạng rồi đẩy lên các trình duyệt đang mở. Offset chỉ được commit
+ * sau khi xong hết. Event giao lặp vẫn cập nhật lại bảng xếp hạng nhưng không đẩy lần hai.
+ */
 @Component
 public class CheckInCompletedListener {
 
     public static final String GROUP_ID = "challenge-xp";
 
-    private static final int MAX_EVENT_ID_LENGTH = 64;
 
     private final XpService xpService;
     private final LeaderboardService leaderboardService;
+    private final UserSummaryService userSummaryService;
+    private final RealtimePublisher realtimePublisher;
 
-    public CheckInCompletedListener(XpService xpService, LeaderboardService leaderboardService) {
+    public CheckInCompletedListener(XpService xpService, LeaderboardService leaderboardService,
+                                    UserSummaryService userSummaryService, RealtimePublisher realtimePublisher) {
         this.xpService = xpService;
         this.leaderboardService = leaderboardService;
+        this.userSummaryService = userSummaryService;
+        this.realtimePublisher = realtimePublisher;
     }
 
     @KafkaListener(id = GROUP_ID, topics = CheckInCompleted.TOPIC)
@@ -32,8 +43,13 @@ public class CheckInCompletedListener {
             MDC.put(CorrelationIdFilter.MDC_KEY, correlationId);
         }
         try {
-            xpService.awardCheckIn(event.eventId(), GROUP_ID, event.payload());
-            leaderboardService.refreshAfterEvent(event.eventId(), event.payload().userId());
+            long userId = event.payload().userId();
+            // Hỏi tên trước để không gọi auth-service trong lúc transaction đang mở
+            CheckInCompleted checkIn = event.payload().withDisplayName(
+                    userSummaryService.findAll(List.of(userId)).get(userId).displayName());
+            XpService.Award award = xpService.awardCheckIn(event.eventId(), GROUP_ID, checkIn);
+            leaderboardService.refreshAfterEvent(event.eventId(), userId);
+            realtimePublisher.publishCheckIn(award, checkIn);
         } finally {
             MDC.remove(CorrelationIdFilter.MDC_KEY);
         }
@@ -42,8 +58,8 @@ public class CheckInCompletedListener {
     /** Những giá trị mà database chắc chắn từ chối: nếu để lỗi ở đó thì message bị thử lại mãi và chặn partition. */
     private static void requireValid(EventEnvelope<CheckInCompleted> event) {
         CheckInCompleted checkIn = event.payload();
-        if (event.eventId() == null || event.eventId().isBlank() || event.eventId().length() > MAX_EVENT_ID_LENGTH
-                || checkIn == null || checkIn.userId() == null || checkIn.habitId() == null
+        if (!event.hasValidId() || checkIn == null || checkIn.checkInId() == null || checkIn.userId() == null
+                || checkIn.habitId() == null
                 || checkIn.localDate() == null || checkIn.baseXp() <= 0 || checkIn.streakBonusXp() < 0) {
             throw new InvalidEventException("Invalid CheckInCompleted event " + event.eventId());
         }

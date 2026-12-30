@@ -34,6 +34,7 @@ public class ParticipationService {
     private final ParticipantRepository participantRepository;
     private final ChallengeService challengeService;
     private final LeaderboardService leaderboardService;
+    private final RealtimePublisher realtimePublisher;
     private final UserSummaryService userSummaryService;
     private final AccessGuard accessGuard;
     private final TransactionTemplate transaction;
@@ -41,12 +42,14 @@ public class ParticipationService {
 
     public ParticipationService(ChallengeRepository challengeRepository, ParticipantRepository participantRepository,
                                 ChallengeService challengeService, LeaderboardService leaderboardService,
-                                UserSummaryService userSummaryService, AccessGuard accessGuard,
+                                RealtimePublisher realtimePublisher, UserSummaryService userSummaryService,
+                                AccessGuard accessGuard,
                                 PlatformTransactionManager transactionManager, Clock clock) {
         this.challengeRepository = challengeRepository;
         this.participantRepository = participantRepository;
         this.challengeService = challengeService;
         this.leaderboardService = leaderboardService;
+        this.realtimePublisher = realtimePublisher;
         this.userSummaryService = userSummaryService;
         this.accessGuard = accessGuard;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -102,6 +105,7 @@ public class ParticipationService {
             requireActiveParticipant(challengeId, userId);
             participantRepository.leave(challengeId, userId, clock.instant());
         });
+        realtimePublisher.removeMember(challengeId, userId);
         leaderboardService.refreshMembers(challengeId);
     }
 

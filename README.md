@@ -163,6 +163,20 @@ Redis tắt thì `/actuator/health` báo `DOWN` nhưng `readiness` vẫn `UP` v�
 
 **Nhắc giữ chuỗi (habit-service):** job chạy mỗi 30 phút (`habitarena.reminder.cron`, giờ UTC), hỏi auth-service những người đang ở đúng giờ nhắc của họ, rồi ghi event nhắc cho từng thói quen đến lịch hôm nay, còn chuỗi và chưa check-in. `eventId` cố định `rem-{userId}-{habitId}-{ngày địa phương}` cùng `UNIQUE (event_id)` đảm bảo mỗi thói quen chỉ được nhắc một lần mỗi ngày.
 
+**Thông báo (challenge-service):** bảng `notifications` lưu hai loại đang được tạo: `STREAK_AT_RISK` từ event nhắc giữ chuỗi và `CHALLENGE_CHECKIN` cho các thành viên khác khi có người check-in được cộng XP. `UNIQUE (user_id, ref_id, local_date, notif_type)` đảm bảo mỗi thói quen chỉ có một nhắc nhở mỗi ngày, kể cả khi Kafka giao lặp. Event nhắc tới khi ngày địa phương đã qua thì bị bỏ. Loại `LEADERBOARD_RANK_UP` có trong API contract nhưng chưa được tạo.
+
+**Realtime (WebSocket STOMP):** client nối vào `ws://localhost:8080/ws` qua Gateway, gửi `Authorization: Bearer <accessToken>` trong frame `CONNECT`. Các kênh:
+
+| Kênh | Ai nghe được | Message |
+| --- | --- | --- |
+| `/topic/challenges/{id}/leaderboard` | Host, thành viên `ACTIVE` | `LEADERBOARD_UPDATED` |
+| `/topic/challenges/{id}/activity` | Host, thành viên `ACTIVE` | `MEMBER_CHECKED_IN` |
+| `/user/queue/notifications` | Chính người dùng | `NOTIFICATION_CREATED` |
+
+Client không được gửi message, và kênh ngoài danh sách bị từ chối. Khi bị từ chối, server gửi frame `ERROR` có header `message` là mã lỗi (`TOKEN_EXPIRED`, `UNAUTHORIZED`, `NOT_CHALLENGE_MEMBER`, `FORBIDDEN`) rồi đóng kết nối. Token chỉ được kiểm tra lúc kết nối, còn quyền xem thử thách được kiểm tra lúc subscribe; người rời thử thách bị ngắt kênh ngay. Message chỉ được đẩy một lần sau khi đã lưu MySQL và không được gửi lại cho người đang mất mạng, nên REST luôn là nguồn đúng. Danh sách kết nối nằm trong bộ nhớ, vì vậy chỉ chạy một instance challenge-service.
+
+Phía web dùng `frontend/src/lib/realtime.ts`: tự nối lại sau 2, 4, 8, 16 rồi mỗi 30 giây, refresh token khi hết hạn, subscribe lại các kênh, và gọi `onResync` để màn hình đọc lại dữ liệu qua REST.
+
 ## 7. Phân quyền
 
 **Vai trò tài khoản** chỉ có 2 giá trị (ADR-0002): `MEMBER` (mọi người dùng) và `SYSTEM_ADMIN` (quản trị hệ thống).

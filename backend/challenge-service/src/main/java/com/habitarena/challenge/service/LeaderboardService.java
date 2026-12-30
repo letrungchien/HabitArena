@@ -41,6 +41,7 @@ public class LeaderboardService {
 
     private static final Logger log = LoggerFactory.getLogger(LeaderboardService.class);
     private static final int MAX_WRITE_ATTEMPTS = 10;
+    private static final long NO_VIEWER = -1;
 
     /** Cùng thứ tự với ZREVRANGE để hai nguồn trả kết quả giống nhau. */
     private static final Comparator<MemberScore> BOARD_ORDER = Comparator.comparingLong(MemberScore::totalXp)
@@ -74,6 +75,11 @@ public class LeaderboardService {
         }
         Board board = readBoard(challengeId, limit, userId, viewer.active());
         return toResponse(challengeId, board);
+    }
+
+    /** Các dòng đầu bảng để đẩy realtime, không gắn với người xem nào. */
+    public List<LeaderboardEntry> top(long challengeId, int limit) {
+        return toResponse(challengeId, readBoard(challengeId, limit, NO_VIEWER, false)).entries();
     }
 
     /**

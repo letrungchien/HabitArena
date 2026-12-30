@@ -16,7 +16,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /**
  * Cấu hình bảo mật của challenge-service (lớp kiểm tra thứ hai sau Gateway, T003 mục 9.1):
  * - Stateless: không session, không CSRF/form login/HTTP Basic; xác thực bằng JWT Bearer.
- * - Health/info không cần JWT. WebSocket /ws xác thực JWT khi CONNECT (làm ở task realtime).
+ * - Health/info không cần JWT. WebSocket /ws xác thực JWT trong frame CONNECT
+ *   ({@link com.habitarena.challenge.security.StompSecurityInterceptor}) vì trình duyệt không gửi được header này.
  * - /api/v1/admin/** chỉ dành cho SYSTEM_ADMIN (MEMBER nhận 403 FORBIDDEN).
  * - Mọi API còn lại cần JWT hợp lệ. Quyền trên từng tài nguyên (chủ thói quen, host thử thách)
  *   kiểm tra trong service bằng {@link com.habitarena.challenge.security.AccessGuard}.
@@ -29,7 +30,8 @@ public class SecurityConfig {
     static final String[] PUBLIC_ENDPOINTS = {
             "/actuator/health",
             "/actuator/health/**",
-            "/actuator/info"
+            "/actuator/info",
+            "/ws"
     };
 
     static final String ADMIN_ENDPOINTS = "/api/v1/admin/**";
