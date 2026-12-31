@@ -1,0 +1,18 @@
+# Profile it: test tích hợp với MySQL thật (Testcontainers)
+spring:
+  kafka:
+    listener:
+      # Không đọc event trên Kafka đang chạy ở máy; test Kafka tự bật lại với Kafka riêng
+      auto-startup: false
+
+habitarena:
+  jwt:
+    secret: test-secret-key-for-unit-tests-only-0123456789
+  internal:
+    token: test-internal-token
+  challenge:
+    # Test tự gọi job
+    status-cron: "-"
+  leaderboard:
+    # Test tự gọi đối soát, không để job chạy xen vào
+    reconcile-cron: "-"

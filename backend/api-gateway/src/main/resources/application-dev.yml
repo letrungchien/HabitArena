@@ -1,0 +1,15 @@
+# Profile dev — chạy trên máy, đọc .env ở gốc repo (xem auth-service/application-dev.yml)
+spring:
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.habitarena: DEBUG

@@ -1,0 +1,23 @@
+# Profile it: test tích hợp với MySQL thật (Testcontainers)
+habitarena:
+  jwt:
+    secret: test-secret-key-for-unit-tests-only-0123456789
+  internal:
+    token: test-internal-token
+  # Test tự gọi job, không để job chạy nền xen vào
+  session:
+    expiry-cron: "-"
+  reminder:
+    cron: "-"
+  outbox:
+    relay-cron: "-"
+    cleanup-cron: "-"
+
+# Tắt cache để test không đụng Redis đang chạy trên máy; test cache tự bật lại với Redis riêng
+spring:
+  cache:
+    type: none
+  # Không tạo topic trên Kafka đang chạy ở máy; test Kafka tự bật lại với Kafka riêng
+  kafka:
+    admin:
+      auto-create: false

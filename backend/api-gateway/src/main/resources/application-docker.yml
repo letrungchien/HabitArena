@@ -1,0 +1,9 @@
+# Profile docker — chạy trong docker compose, kết nối theo tên service
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+
+logging:
+  level:
+    com.habitarena: INFO
