@@ -40,6 +40,11 @@ public interface HabitSessionRepository extends JpaRepository<HabitSession, Long
     @Query("SELECT s.id FROM HabitSession s WHERE s.status IN :statuses AND s.expiresAt < :now")
     List<Long> findExpiredIds(@Param("statuses") Collection<SessionStatus> statuses, @Param("now") Instant now);
 
+    /** Thời lượng trung bình của các phiên hoàn thành từ thời điểm này, null nếu không có phiên nào. */
+    @Query("SELECT AVG(s.accumulatedSec) FROM HabitSession s WHERE s.habitId = :habitId "
+            + "AND s.status = com.habitarena.habit.entity.SessionStatus.COMPLETED AND s.endedAt >= :from")
+    Double averageCompletedSec(@Param("habitId") Long habitId, @Param("from") Instant from);
+
     /** Kiểm tra lại trạng thái khi ghi: phiên có thể vừa được người dùng huỷ sau lúc quét. */
     @Modifying
     @Query("""

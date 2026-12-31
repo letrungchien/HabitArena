@@ -12,7 +12,7 @@ public enum ErrorCode {
     INVALID_STATE_TRANSITION(HttpStatus.BAD_REQUEST, "Không thể chuyển trạng thái này."),
     CATEGORY_NOT_AVAILABLE(HttpStatus.BAD_REQUEST, "Danh mục không khả dụng."),
     HABIT_NOT_DUE_TODAY(HttpStatus.BAD_REQUEST, "Hôm nay không phải ngày thực hiện thói quen này."),
-    INSUFFICIENT_HISTORY(HttpStatus.BAD_REQUEST, "Chưa đủ dữ liệu để phân tích."),
+    INSUFFICIENT_HISTORY(HttpStatus.BAD_REQUEST, "Cần ít nhất 3 ngày đến lịch trong 7 ngày qua để AI phân tích."),
 
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Bạn cần đăng nhập để tiếp tục."),
     TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập đã hết hạn."),
@@ -32,8 +32,13 @@ public enum ErrorCode {
     STREAK_NOT_RESTORABLE(HttpStatus.CONFLICT, "Không có chuỗi nào để khôi phục lúc này."),
     RECOMMENDATION_ALREADY_RESOLVED(HttpStatus.CONFLICT, "Đề xuất này đã được xử lý."),
 
-    AI_RESPONSE_INVALID(HttpStatus.BAD_GATEWAY, "AI trả về dữ liệu không hợp lệ, vui lòng thử lại."),
-    AI_PROVIDER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI Coach tạm thời không khả dụng."),
+    RECOMMENDATION_OUTDATED(HttpStatus.CONFLICT, "Thói quen đã thay đổi hoặc đã có đề xuất mới hơn. Hãy phân tích lại."),
+    STREAK_WOULD_BREAK(HttpStatus.CONFLICT,
+            "Áp dụng lúc này sẽ làm đứt chuỗi vì lịch có thêm ngày. Hãy xác nhận sau lần check-in kế tiếp."),
+
+    AI_DAILY_LIMIT_REACHED(HttpStatus.TOO_MANY_REQUESTS, "Bạn đã dùng hết lượt phân tích hôm nay."),
+    AI_RESPONSE_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "AI trả lời không hợp lệ nên đề xuất đã bị bỏ. Hãy thử lại."),
+    AI_PROVIDER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI tạm thời không phản hồi. Hãy thử lại sau ít phút."),
     SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ tạm thời không khả dụng."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Đã có lỗi xảy ra, vui lòng thử lại sau.");
 

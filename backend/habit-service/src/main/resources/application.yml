@@ -95,6 +95,18 @@ habitarena:
     relay-cron: "* * * * * *"
     # Dọn event đã gửi quá 30 ngày, 3:15 giờ UTC mỗi ngày
     cleanup-cron: "0 15 3 * * *"
+  ai:
+    # AI Coach (ADR-0005). Mọi nhà cung cấp có API kiểu OpenAI đều dùng được; địa chỉ gồm cả phần phiên bản
+    base-url: ${SPRING_AI_BASE_URL:https://api.openai.com/v1}
+    api-key: ${SPRING_AI_API_KEY:}
+    model: ${SPRING_AI_MODEL:}
+    # Để trống nếu mô hình không nhận tham số temperature
+    temperature: ${SPRING_AI_TEMPERATURE:0.2}
+    max-output-tokens: ${SPRING_AI_MAX_OUTPUT_TOKENS:2000}
+    # Phải ngắn hơn response-timeout của Gateway (12s)
+    timeout: 10s
+    # Số lần phân tích mỗi người dùng mỗi ngày
+    daily-limit: 5
 
 # Mỗi dòng log kèm correlationId để nối log từ Gateway tới các service
 logging:

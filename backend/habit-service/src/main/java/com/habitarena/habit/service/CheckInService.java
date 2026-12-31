@@ -165,7 +165,8 @@ public class CheckInService {
                 checkInRepository.sumAchievedValue(habitId), lastDays(all, days));
     }
 
-    private List<DailyProgress> dailyProgress(Habit habit, LocalDate today, int days) {
+    /** Mỗi ngày một phần tử, cũ nhất trước, phần tử cuối là today. Gọi trong transaction đang mở. */
+    List<DailyProgress> dailyProgress(Habit habit, LocalDate today, int days) {
         LocalDate first = today.minusDays(days - 1L);
         Map<LocalDate, HabitCheckIn> byDate = checkInRepository
                 .findByHabitIdAndLocalDateBetween(habit.getId(), first, today).stream()

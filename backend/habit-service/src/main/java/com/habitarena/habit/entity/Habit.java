@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Bảng habits. user_id là tham chiếu logic tới auth_db.users.id (không có khoá ngoại xuyên database),
@@ -125,6 +126,12 @@ public class Habit extends AuditableEntity {
         this.unit = unit;
         this.targetValue = targetValue;
         this.schedule.copyFrom(newSchedule);
+    }
+
+    /** Áp dụng đề xuất của AI Coach đã được người dùng xác nhận. */
+    public void applySuggestion(int targetValue, Set<Weekday> daysOfWeek) {
+        this.targetValue = targetValue;
+        this.schedule.changeDays(daysOfWeek);
     }
 
     /** Gọi sau khi đã kiểm tra {@link HabitStatus#canChangeTo}. */

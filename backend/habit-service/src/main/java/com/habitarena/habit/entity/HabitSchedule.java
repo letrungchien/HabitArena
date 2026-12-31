@@ -58,6 +58,20 @@ public class HabitSchedule extends BaseEntity {
         this.endDate = other.endDate;
     }
 
+    /** Đổi các ngày trong tuần, giữ ngày bắt đầu và kết thúc. Kiểu lặp suy ra từ số ngày, giống form tạo thói quen. */
+    void changeDays(Set<Weekday> days) {
+        int newMask = Weekday.toMask(days);
+        if (newMask == daysOfWeekMask) {
+            return;
+        }
+        daysOfWeekMask = newMask;
+        frequencyType = switch (days.size()) {
+            case 7 -> FrequencyType.DAILY;
+            case 1 -> FrequencyType.WEEKLY;
+            default -> FrequencyType.CUSTOM;
+        };
+    }
+
     /** Lịch có rơi vào ngày này không: trong [startDate, endDate] và đúng ngày trong tuần. */
     public boolean isDueOn(LocalDate date) {
         return !date.isBefore(startDate)

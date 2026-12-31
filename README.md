@@ -163,6 +163,14 @@ Redis tắt thì `/actuator/health` báo `DOWN` nhưng `readiness` vẫn `UP` v�
 
 **Nhắc giữ chuỗi (habit-service):** job chạy mỗi 30 phút (`habitarena.reminder.cron`, giờ UTC), hỏi auth-service những người đang ở đúng giờ nhắc của họ, rồi ghi event nhắc cho từng thói quen đến lịch hôm nay, còn chuỗi và chưa check-in. `eventId` cố định `rem-{userId}-{habitId}-{ngày địa phương}` cùng `UNIQUE (event_id)` đảm bảo mỗi thói quen chỉ được nhắc một lần mỗi ngày.
 
+**AI Coach (habit-service):** `POST /ai-coach/habits/{habitId}/analyze` gửi số liệu tổng hợp 7 ngày qua cho mô hình AI và lưu một đề xuất chờ xác nhận. Thói quen chỉ đổi khi người dùng gọi `POST /ai-coach/recommendations/{id}/confirm`. Cấu hình bằng `SPRING_AI_BASE_URL`, `SPRING_AI_API_KEY`, `SPRING_AI_MODEL` trong `.env`, dùng được với mọi nhà cung cấp có API kiểu OpenAI. Chưa cấu hình thì service vẫn chạy và riêng việc phân tích trả 503.
+
+- Dữ liệu gửi đi chỉ gồm các trường trong `CoachStats` (đơn vị, mục tiêu, số ngày, giá trị trung bình, chuỗi). Không gửi tên thói quen, ghi chú, email hay mã người dùng.
+- Mỗi lần gọi chờ tối đa 10 giây (`habitarena.ai.timeout`, phải ngắn hơn 12 giây của Gateway) và không tự gọi lại. AI lỗi hoặc quá giờ thì trả 503 `AI_PROVIDER_UNAVAILABLE`.
+- Đề xuất phải đủ trường, mục tiêu trong khoảng 50% đến 150% mục tiêu hiện tại, 1 đến 7 ngày mỗi tuần. Sai thì trả 422 `AI_RESPONSE_INVALID` và không lưu gì. AI chỉ đề xuất số ngày, còn server chọn thứ cụ thể (`suggestedDays`).
+- Mỗi người dùng phân tích tối đa 5 lần mỗi ngày địa phương (`habitarena.ai.daily-limit`, đếm trong bảng `ai_daily_usage`), quá thì trả 429 `AI_DAILY_LIMIT_REACHED`. Lần gặp 503 không bị tính lượt.
+- Xác nhận bị từ chối với 409 `RECOMMENDATION_OUTDATED` khi thói quen đã đổi hoặc có đề xuất mới hơn, và `STREAK_WOULD_BREAK` khi lịch mới làm đứt chuỗi đang có.
+
 **Thông báo (challenge-service):** bảng `notifications` lưu hai loại đang được tạo: `STREAK_AT_RISK` từ event nhắc giữ chuỗi và `CHALLENGE_CHECKIN` cho các thành viên khác khi có người check-in được cộng XP. `UNIQUE (user_id, ref_id, local_date, notif_type)` đảm bảo mỗi thói quen chỉ có một nhắc nhở mỗi ngày, kể cả khi Kafka giao lặp. Event nhắc tới khi ngày địa phương đã qua thì bị bỏ. Loại `LEADERBOARD_RANK_UP` có trong API contract nhưng chưa được tạo.
 
 **Realtime (WebSocket STOMP):** client nối vào `ws://localhost:8080/ws` qua Gateway, gửi `Authorization: Bearer <accessToken>` trong frame `CONNECT`. Các kênh:
