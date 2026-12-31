@@ -80,6 +80,12 @@ class CoachModelClientTest {
         assertThat(client(0.2).suggest(STATS).suggestedTarget()).isEqualTo(25);
     }
 
+    @Test
+    void repeatedFieldUsesLastValue() {
+        provider.replyContent(VALID.replace("}", ", \"suggestedTarget\": 20}"));
+        assertThat(client(0.2).suggest(STATS)).isEqualTo(new CoachSuggestion("Tốt lắm", 20, 6, "Vừa sức"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "", "   ", "null", "Xin lỗi, tôi không giúp được.", "[]", "{\"summaryText\": \"bị cắt giữa ch",

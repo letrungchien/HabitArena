@@ -2,6 +2,7 @@ package com.habitarena.habit.client;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
@@ -65,10 +66,10 @@ public class CoachModelClient {
         this.properties = properties;
         this.statsMapper = objectMapper;
         // Chặt hơn mặc định: 25.5 hoặc "25" là sai kiểu chứ không âm thầm đổi thành 25
-        this.converter = new BeanOutputConverter<>(CoachSuggestion.class, JsonMapper.builder()
+        this.converter = new BeanOutputConverter<>(CoachSuggestion.class, new LastValueWinsMapper(JsonMapper.builder()
                 .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT, DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
-                .build());
+                .build()));
         this.chatModel = properties.isConfigured() ? buildChatModel(properties) : null;
         if (chatModel == null) {
             log.warn("AI Coach is not configured (SPRING_AI_API_KEY, SPRING_AI_MODEL): analysis requests will get 503");
@@ -134,6 +135,22 @@ public class CoachModelClient {
     private static BusinessException invalid(String reason) {
         log.warn("AI response rejected: {}", reason);
         return new BusinessException(ErrorCode.AI_RESPONSE_INVALID);
+    }
+
+    /**
+     * Gemini thỉnh thoảng ghi một trường hai lần, đọc thẳng vào record thì lỗi. Đọc qua cây JSON thì giá trị sau cùng
+     * được dùng, rồi vẫn qua CoachSuggestionValidator như bình thường.
+     */
+    private static final class LastValueWinsMapper extends JsonMapper {
+
+        LastValueWinsMapper(JsonMapper source) {
+            super(source);
+        }
+
+        @Override
+        public <T> T readValue(String content, JavaType type) throws JsonProcessingException {
+            return treeToValue(readTree(content), type);
+        }
     }
 
     private static ChatModel buildChatModel(AiProperties properties) {
